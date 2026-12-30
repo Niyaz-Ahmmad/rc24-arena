@@ -216,16 +216,17 @@
 
       <!-- Row 1 Right (Mobile) / Far Right (Desktop): Sync + Share -->
       <div class="order-2 sm:order-3 flex items-center gap-1.5 sm:gap-2 shrink-0">
-        <!-- Live Multi-Device Sync Button -->
+        <!-- Live Multi-Device Sync / Join Room Button -->
         <button
           id="header-sync-btn"
           type="button"
           onclick="openSyncModal()"
           class="inline-flex items-center gap-1.5 h-9 px-2.5 sm:px-3 rounded-xl bg-white/10 hover:bg-white/20 border border-white/20 text-white text-xs font-bold transition shadow-sm active:scale-95 shrink-0"
-          title="Multi-device live sync"
+          title="Join or manage room"
         >
-          <span id="header-sync-dot" class="w-2 h-2 rounded-full bg-amber-400 animate-pulse shrink-0"></span>
-          <span id="header-sync-label" class="max-w-[105px] sm:max-w-[115px] truncate whitespace-nowrap">Connecting</span>
+          <span id="header-sync-dot" class="hidden w-2 h-2 rounded-full bg-amber-400 animate-pulse shrink-0"></span>
+          <i id="header-sync-icon" class="fa-solid fa-right-to-bracket text-[11px] text-brass-400 shrink-0"></i>
+          <span id="header-sync-label" class="max-w-[105px] sm:max-w-[115px] truncate whitespace-nowrap">Join Room</span>
         </button>
 
         <!-- Tournament View Header Actions -->
@@ -1533,303 +1534,80 @@
     // Multi-device cloud sync state
     let allCloudTournaments = [];
     let localUiPrefs = {};
-    let activeRoomCode = 'MAIN';
+    let activeRoomCode = '';
     let pendingOpenTournamentId = null;
-    let syncStatus = 'connecting'; // 'connecting' | 'connected' | 'unconfigured' | 'error'
-    let syncErrorMsg = '';
-    let myDeviceId = '';
-    let initialSnapshotLoaded = false;
-
-    let setupPlayers = [];
-    let setupOvers = 5;
-    let setupKnockoutFormat = 'semis';
-    let currentShareScope = 'all';
-    let pendingDeleteId = null;
-
-    // Live Demo Sandbox state (never persists until user clicks "Save to Hub")
-    let isDemoMode = false;
-    let demoPanelCollapsed = false;
-    let demoReturnView = 'hub';
-    let demoReturnTournamentId = null;
-    let demoPlayersList = [];
-    let demoLeagueCache = {};
-    let demoDirectCache = {};
-
-    let demoConfig = {
-      name: 'RC24 Demo League 1',
-      players: 6,
-      playedMatches: 12,
-      overs: 5,
-      knockoutFormat: 'semis'
-    };
-
-    const DEMO_PLAYER_POOL = [
-      { name: 'Aarav', team: 'CSK' },
-      { name: 'Rohan', team: 'MI' },
-      { name: 'Vikram', team: 'RCB' },
-      { name: 'Kabir', team: 'IND' },
-      { name: 'Siddharth', team: 'AUS' },
-      { name: 'Dev', team: 'ENG' },
-      { name: 'Arjun', team: 'KKR' },
-      { name: 'Ishaan', team: 'SRH' },
-      { name: 'Pranav', team: 'GT' },
-      { name: 'Nikhil', team: 'RR' }
-    ];
-
-    const KO_FORMAT_INFO = {
-      semis: {
-        title: 'Semi finals',
-        desc: 'Top 4 qualify from the league stage. Semi Final 1 (1 vs 4) and Semi Final 2 (2 vs 3), with the winners meeting in the Grand Final.'
-      },
-      ipl: {
-        title: 'Playoffs',
-        desc: 'Top 4 qualify from the league stage. Q1 (1 vs 2) sends winner to Final and loser to Q2. Eliminator (3 vs 4) sends winner to Q2 to play for the final spot.'
-      },
-      top2: {
-        title: '1 & 2 Final',
-        desc: 'Plays a full round-robin league stage with no semi-finals. The top 2 teams on the Points Table advance straight to the Grand Final.'
-      },
-      direct: {
-        title: 'Direct Knockouts',
-        desc: 'No league stage. Straight into a single-elimination bracket with automatic BYEs if needed, advancing winners round by round to the Grand Final.'
-      }
-    };
-
-    let activeKoInfoBtn = null;
-
-    // Reusable Cricket SVG Icons for JS templates
-    const CRICKET_BALL_SVG = `
-      <svg class="w-4 h-4 shrink-0" viewBox="0 0 24 24" fill="none" aria-hidden="true">
-        <circle cx="12" cy="12" r="9" fill="#dc2626" stroke="#991b1b" stroke-width="1.2"/>
-        <path d="M6.8 7.6C9.6 10.4 13.4 13.8 17.2 16.4" stroke="#fef3c7" stroke-width="1.5" stroke-dasharray="2.1 1.6" stroke-linecap="round"/>
-      </svg>`;
-
-    const CRICKET_STUMPS_SVG = `
-      <svg class="w-4 h-4 text-leather-600 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true">
-        <path d="M7 5v15M12 5v15M17 5v15M6 5h12"/>
-      </svg>`;
-
-    // Initialize application once the DOM and resources are ready
-    window.onload = function () {
-      readInitialUrlParams();
-      updateSyncStatusUI();
-      renderApp();
-      if (appStore.currentView === 'setup') {
-        selectSetupOvers(setupOvers);
-        selectSetupKnockoutFormat(setupKnockoutFormat);
-      }
-      initCloudSync();
-
-      // Close custom header switcher dropdown & info popover when clicking outside
-      document.addEventListener('click', function (e) {
-        const wrap = document.getElementById('header-switcher-wrap');
-        if (wrap && !wrap.contains(e.target)) {
-          closeSwitcherMenu();
-        }
-        const koPop = document.getElementById('ko-info-popover');
-        if (koPop && !koPop.classList.contains('hidden')) {
-          if (!koPop.contains(e.target) && !e.target.closest('[data-ko-info]')) {
-            closeKoInfoPopover();
-          }
-        }
-      });
-
-      // Allow closing open modals and popovers with Escape key
-      document.addEventListener('keydown', function (e) {
-        if (e.key === 'Escape') {
-          closeSwitcherMenu();
-          closeKoInfoPopover();
-          closeScoreModal();
-          closeShareModal();
-          closeDeleteModal();
-          closeSyncModal();
-        }
-      });
-
-      // Keep confetti canvas fitted and reposition open info popover on resize/scroll
-      window.addEventListener('resize', () => {
-        resizeConfettiCanvas();
-        if (activeKoInfoBtn) positionKoInfoPopover(activeKoInfoBtn);
-      });
-      window.addEventListener('scroll', () => {
-        if (!activeKoInfoBtn) return;
-        const rect = activeKoInfoBtn.getBoundingClientRect();
-        if (rect.bottom < 0 || rect.top > window.innerHeight) {
-          closeKoInfoPopover();
-        } else {
-          positionKoInfoPopover(activeKoInfoBtn);
-        }
-      }, true);
-      resizeConfettiCanvas();
-    };
-
-    // ==================== UTILITY HELPERS ====================
-    function generateId(prefix) {
-      return `${prefix}_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 7)}`;
-    }
-
-    function escapeHtml(value) {
-      return String(value ?? '')
-        .replace(/&/g, '&amp;')
-        .replace(/</g, '&lt;')
-        .replace(/>/g, '&gt;')
-        .replace(/"/g, '&quot;')
-        .replace(/'/g, '&#39;');
-    }
-
-    function stripHashNumbers(text) {
-      return String(text ?? '').replace(/#(?=\d)/g, '');
-    }
-
-    function knockoutFormatLabel(format) {
-      switch (format) {
-        case 'ipl': return 'Playoffs';
-        case 'top2': return '1 & 2 Final';
-        case 'direct': return 'Direct Knockouts';
-        case 'semis':
-        default: return 'Semi finals';
-      }
-    }
-
-    function isDirectKnockoutTournament(t) {
-      return Boolean(t && t.knockoutFormat === 'direct');
-    }
-
-    function getQualifyCount(t) {
-      return t && t.knockoutFormat === 'top2' ? 2 : 4;
-    }
-
-    function getMinPlayersForFormat(format) {
-      return format === 'top2' || format === 'direct' ? 2 : 4;
-    }
-
-    function getPlayerById(id) {
-      if (!state || !id) return null;
-      return state.players.find(p => p.id === id) || null;
-    }
-
-    function formatPlayerShort(player) {
-      if (!player) return 'TBD';
-      return player.team ? `${player.name} (${player.team})` : player.name;
-    }
-
-    function formatBallsAsOvers(balls) {
-      const safe = Math.max(0, Math.round(balls));
-      const whole = Math.floor(safe / 6);
-      const rem = safe % 6;
-      return `${whole}.${rem}`;
-    }
-
-    function validateOversInput(rawStr, maxOvers) {
-      const trimmed = String(rawStr ?? '').trim();
-      if (!trimmed) {
-        return { valid: true, balls: maxOvers * 6, formatted: `${maxOvers}.0` };
-      }
-      const match = /^(\d+)(?:\.(\d))?$/.exec(trimmed);
-      if (!match) {
-        return { valid: false, error: `Enter valid overs (e.g., ${maxOvers}.0 or ${Math.max(0, maxOvers - 1)}.4).` };
-      }
-      const whole = parseInt(match[1], 10);
-      const dec = match[2] !== undefined ? parseInt(match[2], 10) : 0;
-      if (dec > 5) {
-        return { valid: false, error: 'Balls digit after the decimal must be between 0 and 5.' };
-      }
-      const totalBalls = whole * 6 + dec;
-      const maxBalls = maxOvers * 6;
-      if (totalBalls < 0 || totalBalls > maxBalls) {
-        return { valid: false, error: `Overs must be between 0.0 and ${maxOvers}.0.` };
-      }
-      return { valid: true, balls: totalBalls, formatted: `${whole}.${dec}` };
-    }
-
-    function formatNRR(nrr) {
-      const val = Number.isFinite(nrr) ? nrr : 0;
-      const rounded = Math.abs(val) < 0.0005 ? 0 : val;
-      return `${rounded >= 0 ? '+' : ''}${rounded.toFixed(3)}`;
-    }
-
-    function showToast(message, type = 'success') {
-      const container = document.getElementById('toast-container');
-      if (!container) return;
-
-      const styles = {
-        success: 'bg-pavilion-900 border-emerald-500/60 text-white',
-        error: 'bg-leather-700 border-leather-500 text-white',
-        info: 'bg-slate-900 border-brass-400/60 text-white'
-      };
-      const icons = {
-        success: 'fa-circle-check text-emerald-400',
-        error: 'fa-circle-exclamation text-rose-200',
-        info: 'fa-circle-info text-brass-400'
-      };
-
-      const el = document.createElement('div');
-      el.className = `pointer-events-auto flex items-center gap-2.5 px-4 py-3 rounded-xl border shadow-xl text-xs sm:text-sm font-semibold fade-in ${styles[type] || styles.success}`;
-      el.innerHTML = `<i class="fa-solid ${icons[type] || icons.success}"></i><span>${escapeHtml(message)}</span>`;
-      container.appendChild(el);
-
-      setTimeout(() => {
-        el.style.opacity = '0';
-        el.style.transition = 'opacity 0.25s ease';
-        setTimeout(() => el.remove(), 260);
-      }, 2800);
-    }
-
-    function copyTextSafe(text, successMsg) {
-      try {
-        const ta = document.createElement('textarea');
-        ta.value = String(text ?? '');
-        ta.setAttribute('readonly', '');
-        ta.style.position = 'fixed';
-        ta.style.left = '-9999px';
-        document.body.appendChild(ta);
-        ta.select();
-        const ok = document.execCommand('copy');
-        document.body.removeChild(ta);
-        if (ok) {
-          showToast(successMsg);
-        } else {
-          showToast('Select and copy the text manually.', 'info');
-        }
-      } catch (err) {
-        showToast('Could not copy automatically.', 'error');
-      }
-    }
-
+// ... existing code ... -->
     // ==================== ROOM CODE & MULTI-DEVICE SYNC ====================
     function sanitizeRoomCode(raw) {
-      const cleaned = String(raw ?? '').toUpperCase().replace(/[^A-Z0-9-]/g, '').slice(0, 16);
-      return cleaned || 'MAIN';
+      return String(raw ?? '').toUpperCase().replace(/[^A-Z0-9-]/g, '').slice(0, 16);
+    }
+
+    function createRandomRoomCode() {
+      const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+      let code = 'RC-';
+      for (let i = 0; i < 4; i++) {
+        code += chars[Math.floor(Math.random() * chars.length)];
+      }
+      return code;
+    }
+
+    function updateUrlRoomParam(roomCode) {
+      try {
+        if (window.location.protocol === 'http:' || window.location.protocol === 'https:') {
+          const url = new URL(window.location.href);
+          if (roomCode) {
+            url.searchParams.set('room', roomCode);
+          } else {
+            url.searchParams.delete('room');
+          }
+          url.searchParams.delete('t');
+          window.history.replaceState({}, '', url.toString());
+        }
+      } catch (err) {
+        // Ignore history restrictions in sandboxed preview frames
+      }
+    }
+
+    function ensureActiveRoomCode() {
+      if (!activeRoomCode) {
+        activeRoomCode = createRandomRoomCode();
+        updateUrlRoomParam(activeRoomCode);
+        updateSyncStatusUI();
+      }
+      return activeRoomCode;
     }
 
     function readInitialUrlParams() {
       try {
         const params = new URLSearchParams(window.location.search);
         const roomParam = params.get('room');
-        if (roomParam) {
-          activeRoomCode = sanitizeRoomCode(roomParam);
-        }
+        activeRoomCode = roomParam ? sanitizeRoomCode(roomParam) : '';
         const tParam = params.get('t');
         if (tParam) {
           pendingOpenTournamentId = tParam;
         }
       } catch (err) {
-        activeRoomCode = 'MAIN';
+        activeRoomCode = '';
       }
     }
 
-    function getInviteUrl() {
+    function getInviteUrl(roomCode = activeRoomCode) {
+      const targetRoom = sanitizeRoomCode(roomCode);
       try {
         if (window.location.protocol === 'http:' || window.location.protocol === 'https:') {
           const url = new URL(window.location.href);
-          url.searchParams.set('room', activeRoomCode);
+          if (targetRoom) {
+            url.searchParams.set('room', targetRoom);
+          } else {
+            url.searchParams.delete('room');
+          }
           url.searchParams.delete('t');
           return url.toString();
         }
       } catch (err) {
         // Fallback when running inside sandboxed preview frames
       }
-      return `?room=${encodeURIComponent(activeRoomCode)}`;
+      return targetRoom ? `?room=${encodeURIComponent(targetRoom)}` : '';
     }
 
     function sanitizeTournament(t) {
@@ -1892,11 +1670,13 @@
     }
 
     function refreshRoomTournaments() {
-      const filtered = allCloudTournaments
-        .filter(t => t.roomCode === activeRoomCode)
-        .map(sanitizeTournament)
-        .filter(Boolean)
-        .sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0));
+      const filtered = activeRoomCode
+        ? allCloudTournaments
+            .filter(t => t.roomCode === activeRoomCode)
+            .map(sanitizeTournament)
+            .filter(Boolean)
+            .sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0))
+        : [];
 
       appStore.tournaments = filtered;
 
@@ -1968,7 +1748,7 @@
           renderApp();
 
           // Notify only on remote updates within the active room after initial load
-          if (wasLoaded && Array.isArray(changes) && !isDemoMode) {
+          if (wasLoaded && Array.isArray(changes) && !isDemoMode && activeRoomCode) {
             const remoteUpdate = changes.find(c =>
               (c.type === 'added' || c.type === 'modified') &&
               sanitizeRoomCode(c.doc?.roomCode || 'MAIN') === activeRoomCode &&
@@ -1989,7 +1769,7 @@
 
     function syncTournamentToCloud(target) {
       if (isDemoMode || !target || !target.id) return;
-      target.roomCode = sanitizeRoomCode(target.roomCode || activeRoomCode);
+      target.roomCode = sanitizeRoomCode(target.roomCode) || ensureActiveRoomCode();
       target.updatedAt = Date.now();
       target.updatedBy = myDeviceId || 'local';
 
@@ -2023,7 +1803,9 @@
     }
 
     function updateSyncStatusUI() {
+      const hBtn = document.getElementById('header-sync-btn');
       const hDot = document.getElementById('header-sync-dot');
+      const hIcon = document.getElementById('header-sync-icon');
       const hLabel = document.getElementById('header-sync-label');
       const footerStatus = document.getElementById('footer-sync-status');
 
@@ -2037,40 +1819,77 @@
 
       if (devIdEl) devIdEl.textContent = myDeviceId || 'Not connected';
 
-      const statusMeta = {
-        connected: {
-          dot: 'bg-emerald-500',
-          hText: `Live • ${activeRoomCode}`,
-          footer: `Live sync active • Room ${activeRoomCode}`,
-          mTitle: 'Connected',
-          mDesc: ''
-        },
-        connecting: {
-          dot: 'bg-amber-400 animate-pulse',
-          hText: 'Syncing...',
-          footer: 'Connecting live multi-device sync...',
-          mTitle: 'Connecting...',
-          mDesc: 'Establishing a secure live connection so every score syncs across devices.'
-        },
-        unconfigured: {
-          dot: 'bg-brass-500',
-          hText: 'Setup Sync',
-          footer: 'Session mode — connect cloud config for live sync',
-          mTitle: 'Cloud Sync Not Configured Yet',
-          mDesc: 'Add your web config in MANUAL_FIREBASE_CONFIG to sync tournaments across devices.'
-        },
-        error: {
-          dot: 'bg-leather-500',
-          hText: 'Sync Issue',
-          footer: 'Sync offline — tap Room in the header to retry',
-          mTitle: 'Connection Issue',
-          mDesc: syncErrorMsg || 'Could not sync right now. Check your internet or database rules.'
-        }
-      };
+      const statusMeta = activeRoomCode
+        ? {
+            connected: {
+              dot: 'bg-emerald-500',
+              hText: `Live • ${activeRoomCode}`,
+              footer: `Live sync active • Room ${activeRoomCode}`,
+              mTitle: 'Connected',
+              mDesc: ''
+            },
+            connecting: {
+              dot: 'bg-amber-400 animate-pulse',
+              hText: 'Syncing...',
+              footer: 'Connecting live multi-device sync...',
+              mTitle: 'Connecting...',
+              mDesc: 'Establishing a secure live connection so every score syncs across devices.'
+            },
+            unconfigured: {
+              dot: 'bg-brass-500',
+              hText: 'Setup Sync',
+              footer: 'Session mode — connect cloud config for live sync',
+              mTitle: 'Cloud Sync Not Configured Yet',
+              mDesc: 'Add your web config in MANUAL_FIREBASE_CONFIG to sync tournaments across devices.'
+            },
+            error: {
+              dot: 'bg-leather-500',
+              hText: 'Sync Issue',
+              footer: 'Sync offline — tap Room in the header to retry',
+              mTitle: 'Connection Issue',
+              mDesc: syncErrorMsg || 'Could not sync right now. Check your internet or database rules.'
+            }
+          }
+        : {
+            connected: {
+              dot: 'bg-slate-300',
+              hText: 'Join Room',
+              footer: 'Not in a room • Tap Join Room to sync',
+              mTitle: 'Not in a room',
+              mDesc: ''
+            },
+            connecting: {
+              dot: 'bg-amber-400 animate-pulse',
+              hText: 'Join Room',
+              footer: 'Not in a room • Tap Join Room to sync',
+              mTitle: 'Connecting...',
+              mDesc: ''
+            },
+            unconfigured: {
+              dot: 'bg-brass-500',
+              hText: 'Setup Sync',
+              footer: 'Session mode — connect cloud config for live sync',
+              mTitle: 'Cloud Sync Not Configured Yet',
+              mDesc: 'Add your web config in MANUAL_FIREBASE_CONFIG to sync tournaments across devices.'
+            },
+            error: {
+              dot: 'bg-leather-500',
+              hText: 'Sync Issue',
+              footer: 'Sync offline — tap Join Room to retry',
+              mTitle: 'Connection Issue',
+              mDesc: syncErrorMsg || 'Could not sync right now. Check your internet or database rules.'
+            }
+          };
 
       const meta = statusMeta[syncStatus] || statusMeta.connecting;
+      const showJoinPrompt = !activeRoomCode && (syncStatus === 'connected' || syncStatus === 'connecting');
 
-      if (hDot) hDot.className = `w-2 h-2 rounded-full shrink-0 ${meta.dot}`;
+      if (hBtn) hBtn.title = activeRoomCode ? `Room ${activeRoomCode}` : 'Join a room';
+      if (hDot) {
+        hDot.className = `w-2 h-2 rounded-full shrink-0 ${meta.dot}`;
+        hDot.classList.toggle('hidden', showJoinPrompt);
+      }
+      if (hIcon) hIcon.classList.toggle('hidden', !showJoinPrompt);
       if (hLabel) hLabel.textContent = meta.hText;
       if (footerStatus) footerStatus.textContent = meta.footer;
 
@@ -2108,31 +1927,21 @@
     }
 
     function generateRandomRoomCode() {
-      const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
-      let code = 'RC-';
-      for (let i = 0; i < 4; i++) {
-        code += chars[Math.floor(Math.random() * chars.length)];
-      }
       const input = document.getElementById('sync-room-input');
-      if (input) input.value = code;
+      if (input) input.value = createRandomRoomCode();
     }
 
     function joinRoomFromModal(event) {
       event.preventDefault();
       const input = document.getElementById('sync-room-input');
-      const nextRoom = sanitizeRoomCode(input ? input.value : 'MAIN');
-      activeRoomCode = nextRoom;
-
-      try {
-        if (window.location.protocol === 'http:' || window.location.protocol === 'https:') {
-          const url = new URL(window.location.href);
-          url.searchParams.set('room', activeRoomCode);
-          url.searchParams.delete('t');
-          window.history.replaceState({}, '', url.toString());
-        }
-      } catch (err) {
-        // Ignore history restrictions in sandboxed preview frames
+      const nextRoom = sanitizeRoomCode(input ? input.value : '');
+      if (!nextRoom) {
+        showToast('Enter a room code or tap the dice icon.', 'error');
+        if (input) input.focus();
+        return;
       }
+      activeRoomCode = nextRoom;
+      updateUrlRoomParam(activeRoomCode);
 
       isDemoMode = false;
       appStore.currentView = 'hub';
@@ -2141,11 +1950,17 @@
       updateSyncStatusUI();
       closeSyncModal();
       renderApp();
-      showToast(`Switched to Room ${activeRoomCode}!`);
+      showToast(`Joined Room ${activeRoomCode}!`);
     }
 
     function copyInviteLink() {
-      copyTextSafe(getInviteUrl(), `Copied invite link for Room ${activeRoomCode}!`);
+      const input = document.getElementById('sync-room-input');
+      const targetRoom = activeRoomCode || sanitizeRoomCode(input ? input.value : '');
+      if (!targetRoom) {
+        showToast('Enter or join a room code first.', 'info');
+        return;
+      }
+      copyTextSafe(getInviteUrl(targetRoom), `Copied invite link for Room ${targetRoom}!`);
     }
 
     function copyDeviceId() {
@@ -2381,6 +2196,43 @@
     function renderHub() {
       const grid = document.getElementById('hub-tournaments-grid');
       if (!grid) return;
+
+      if (!activeRoomCode) {
+        grid.innerHTML = `
+          <div class="md:col-span-2 rounded-2xl bg-white/95 backdrop-blur-sm border border-chalk-200 p-8 sm:p-12 text-center shadow-lg space-y-4">
+            <div class="w-14 h-14 mx-auto rounded-2xl bg-pavilion-50 border border-pavilion-600/20 text-pavilion-800 flex items-center justify-center text-2xl">
+              <i class="fa-solid fa-right-to-bracket text-pavilion-700"></i>
+            </div>
+            <div class="space-y-1">
+              <h3 class="font-scoreboard text-2xl font-extrabold uppercase tracking-wide text-pavilion-900">
+                No Room Joined
+              </h3>
+              <p class="text-sm text-slate-500 font-medium max-w-md mx-auto">
+                Join a room with a code to view synced tournaments, or start a fresh RC24 league.
+              </p>
+            </div>
+            <div class="pt-2 flex flex-wrap items-center justify-center gap-2.5">
+              <button
+                type="button"
+                onclick="openSyncModal()"
+                class="inline-flex items-center justify-center gap-2 px-6 py-3 rounded-xl bg-pavilion-800 hover:bg-pavilion-900 text-white text-sm font-extrabold shadow-sm transition active:scale-95"
+              >
+                <i class="fa-solid fa-right-to-bracket text-brass-400"></i>
+                Join Room
+              </button>
+              <button
+                type="button"
+                onclick="goToSetup()"
+                class="inline-flex items-center justify-center gap-2 px-5 py-3 rounded-xl bg-white hover:bg-chalk-50 border border-chalk-200 text-pavilion-900 text-sm font-bold shadow-sm transition active:scale-95"
+              >
+                <i class="fa-solid fa-plus text-pavilion-700"></i>
+                New Tournament
+              </button>
+            </div>
+          </div>
+        `;
+        return;
+      }
 
       if (syncStatus === 'connecting' && appStore.tournaments.length === 0) {
         grid.innerHTML = `
@@ -2952,10 +2804,10 @@
       if (errEl) errEl.classList.add('hidden');
       const playersCopy = setupPlayers.map(p => ({ id: p.id, name: p.name, team: p.team }));
       const isDirect = setupKnockoutFormat === 'direct';
-
+      const roomCode = ensureActiveRoomCode();
       const newTournament = {
         id: generateId('t'),
-        roomCode: activeRoomCode,
+        roomCode,
         name,
         overs: setupOvers,
         knockoutFormat: setupKnockoutFormat,
@@ -2986,7 +2838,7 @@
       syncKnockoutSeeds();
       syncTournamentToCloud(newTournament);
       renderApp();
-      showToast(`"${newTournament.name}" created & synced!`);
+      showToast(`"${newTournament.name}" created in Room ${roomCode}!`);
     }
 
     // ==================== STANDINGS, NRR & MATHEMATICAL SEEDING ====================
@@ -3290,7 +3142,7 @@
       if (!state) return;
       const cloned = JSON.parse(JSON.stringify(state));
       cloned.id = generateId('t');
-      cloned.roomCode = activeRoomCode;
+      cloned.roomCode = ensureActiveRoomCode();
       cloned.name = stripHashNumbers(demoConfig.name || 'RC24 Demo League').trim() || 'RC24 Demo League';
       cloned.createdAt = Date.now();
       cloned.updatedAt = Date.now();
@@ -4394,7 +4246,7 @@
             lines.push(`• ${m.label}: ${formatPlayerShort(p1)} vs ${formatPlayerShort(p2)} (Upcoming)`);
           }
         });
-        if (window.location.protocol === 'http:' || window.location.protocol === 'https:') {
+        if (activeRoomCode && (window.location.protocol === 'http:' || window.location.protocol === 'https:')) {
           lines.push('');
           lines.push(`Follow live (Room ${activeRoomCode}): ${getInviteUrl()}`);
         }
@@ -4426,7 +4278,7 @@
         }
       }
 
-      if (window.location.protocol === 'http:' || window.location.protocol === 'https:') {
+      if (activeRoomCode && (window.location.protocol === 'http:' || window.location.protocol === 'https:')) {
         lines.push('');
         lines.push(`Follow live (Room ${activeRoomCode}): ${getInviteUrl()}`);
       }
