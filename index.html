@@ -76,9 +76,15 @@
   </script>
 
   <style>
+    /* Prevent horizontal page wobble while preserving sticky header behavior */
+    html, body {
+      overflow-x: clip;
+      max-width: 100%;
+    }
+
     body {
       font-family: 'Inter', sans-serif;
-      background-color: #eef3ec;
+      background-color: #0c3526;
       color: #0f172a;
       -webkit-tap-highlight-color: transparent;
     }
@@ -99,7 +105,16 @@
       );
     }
 
-    /* Custom clean scrollbar */
+    /* Hide scrollbar track on mobile tab strip */
+    .no-scrollbar {
+      -ms-overflow-style: none;
+      scrollbar-width: none;
+    }
+    .no-scrollbar::-webkit-scrollbar {
+      display: none;
+    }
+
+    /* Custom clean scrollbar for desktop overflow panels */
     ::-webkit-scrollbar {
       width: 7px;
       height: 7px;
@@ -136,31 +151,32 @@
   </style>
 </head>
 <body class="min-h-screen flex flex-col selection:bg-pavilion-100 selection:text-pavilion-900">
-  <!-- Full-Viewport Cricket Stadium Atmosphere Background -->
-  <div class="fixed inset-0 -z-10 overflow-hidden pointer-events-none bg-gradient-to-b from-[#e8f0e6] via-[#f2f6f0] to-[#e6eee3]">
+  <!-- Full-Viewport Cricket Stadium Background (Vivid Photo + Light Scrim) -->
+  <div class="fixed inset-0 -z-10 overflow-hidden pointer-events-none bg-gradient-to-b from-pavilion-950 via-pavilion-900 to-pavilion-950">
     <img
       src="https://images.unsplash.com/photo-1540747913346-19e32dc3e97e?auto=format&fit=crop&w=1920&q=80"
       alt="Cricket Stadium Atmosphere"
       onerror="this.style.display='none'"
-      class="w-full h-full object-cover object-center opacity-20 scale-105 filter saturate-125"
+      class="w-full h-full object-cover object-center opacity-100 scale-105"
     />
-    <!-- Daylight sunlit veil so content stays crisp and readable -->
-    <div class="absolute inset-0 bg-gradient-to-b from-[#f6f9f4]/80 via-[#f4f7f2]/90 to-[#eaf1e7]/95"></div>
+    <!-- Subtle dark-tinted scrim so the stadium stays vivid while white cards pop -->
+    <div class="absolute inset-0 bg-gradient-to-b from-pavilion-950/30 via-pavilion-950/15 to-pavilion-950/40"></div>
   </div>
 
   <!-- Confetti Overlay Canvas -->
   <canvas id="confetti-canvas"></canvas>
 
   <!-- Toast Notification Container -->
-  <div id="toast-container" class="fixed bottom-5 right-5 left-5 sm:left-auto z-50 flex flex-col gap-2 pointer-events-none"></div>
+  <div id="toast-container" class="fixed bottom-5 right-4 left-4 sm:left-auto z-50 flex flex-col gap-2 pointer-events-none"></div>
 
-  <!-- Top Pavilion Navigation Header -->
+  <!-- Top Pavilion Navigation Header (Two clean rows on mobile, single row on desktop) -->
   <header class="sticky top-0 z-30 bg-pavilion-900/95 backdrop-blur-md border-b-2 border-brass-500/80 shadow-md">
-    <div class="max-w-5xl mx-auto px-4 py-3 flex items-center justify-between gap-3">
-      <button type="button" onclick="goToHub()" class="flex items-center gap-3 min-w-0 text-left group">
+    <div class="max-w-5xl mx-auto px-3 py-2.5 sm:px-4 sm:py-3 flex flex-wrap sm:flex-nowrap items-center justify-between gap-2 sm:gap-3">
+      <!-- Row 1 Left: Brand / Active Tournament Title -->
+      <button type="button" onclick="goToHub()" class="order-1 flex items-center gap-2.5 sm:gap-3 min-w-0 flex-1 sm:flex-initial text-left group">
         <!-- Custom Cricket Bat & Ball Emblem SVG -->
-        <div class="w-10 h-10 rounded-xl bg-white/10 border border-white/20 flex items-center justify-center shadow-inner shrink-0 group-hover:bg-white/15 transition">
-          <svg class="w-6 h-6" viewBox="0 0 32 32" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+        <div class="w-9 h-9 sm:w-10 sm:h-10 rounded-xl bg-white/10 border border-white/20 flex items-center justify-center shadow-inner shrink-0 group-hover:bg-white/15 transition">
+          <svg class="w-5 h-5 sm:w-6 sm:h-6" viewBox="0 0 32 32" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
             <!-- Cricket Bat -->
             <path d="M21.8 4.2L27.8 10.2L15.4 22.6L9.4 16.6L21.8 4.2Z" fill="#f8fafc" stroke="#fbbf24" stroke-width="1.4" stroke-linejoin="round"/>
             <path d="M11.6 18.8L6.2 24.2" stroke="#fbbf24" stroke-width="2.6" stroke-linecap="round"/>
@@ -169,23 +185,25 @@
             <path d="M19.2 19.6C20.8 21.4 22.8 23.4 25.4 25.2" stroke="#fef3c7" stroke-width="1.1" stroke-dasharray="1.6 1.2" stroke-linecap="round"/>
           </svg>
         </div>
-        <div class="min-w-0">
-          <h1 id="header-title" class="font-scoreboard text-xl sm:text-2xl font-extrabold tracking-wide text-white uppercase leading-none truncate">
+        <div class="min-w-0 flex-1">
+          <h1 id="header-title" class="font-scoreboard text-lg sm:text-2xl font-extrabold tracking-wide text-white uppercase leading-tight truncate">
             RC24 Arena
           </h1>
-          <div id="header-subtitle" class="flex items-center gap-2 text-xs text-emerald-100/80 mt-0.5 font-medium">
+          <!-- Hidden on narrow phones to prevent collision; shown inside mobile meta pill strip -->
+          <div id="header-subtitle" class="hidden sm:flex items-center gap-2 text-xs text-emerald-100/80 mt-0.5 font-medium whitespace-nowrap">
             <span>Cricket Tournament Manager</span>
           </div>
         </div>
       </button>
 
-      <div class="flex items-center gap-2 shrink-0">
+      <!-- Row 1 Right (Mobile) / Far Right (Desktop): Sync + Share -->
+      <div class="order-2 sm:order-3 flex items-center gap-1.5 sm:gap-2 shrink-0">
         <!-- Live Multi-Device Sync Button -->
         <button
           id="header-sync-btn"
           type="button"
           onclick="openSyncModal()"
-          class="inline-flex items-center gap-1.5 px-2.5 sm:px-3 py-2 rounded-xl bg-white/10 hover:bg-white/20 border border-white/20 text-white text-xs font-bold transition shadow-sm active:scale-95 shrink-0"
+          class="inline-flex items-center gap-1.5 h-9 px-2.5 sm:px-3 rounded-xl bg-white/10 hover:bg-white/20 border border-white/20 text-white text-xs font-bold transition shadow-sm active:scale-95 shrink-0"
           title="Multi-device live sync"
         >
           <span id="header-sync-dot" class="w-2 h-2 rounded-full bg-amber-400 animate-pulse shrink-0"></span>
@@ -193,59 +211,12 @@
           <span id="header-sync-label" class="hidden sm:inline max-w-[115px] truncate">Connecting</span>
         </button>
 
-        <!-- Custom Seamless Tournament Switcher -->
-        <div id="header-switcher-wrap" class="relative hidden">
-          <button
-            id="header-switcher-btn"
-            type="button"
-            onclick="toggleSwitcherMenu(event)"
-            class="inline-flex items-center gap-2 px-3 py-2 rounded-xl bg-white/10 hover:bg-white/20 border border-white/20 text-white text-xs sm:text-sm font-semibold transition shadow-sm active:scale-95"
-            aria-haspopup="true"
-            aria-expanded="false"
-          >
-            <!-- Cricket Stumps Mini Icon -->
-            <svg class="w-4 h-4 text-brass-400 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
-              <path d="M7 5v15M12 5v15M17 5v15M6 5h12"/>
-            </svg>
-            <span id="header-switcher-label" class="max-w-[110px] sm:max-w-[170px] truncate">Tournaments</span>
-            <i id="header-switcher-chevron" class="fa-solid fa-chevron-down text-[10px] text-emerald-200 transition-transform duration-200"></i>
-          </button>
-
-          <!-- Custom Dropdown Menu -->
-          <div
-            id="switcher-dropdown-menu"
-            class="hidden absolute right-0 mt-2 w-64 sm:w-72 rounded-2xl bg-white border border-chalk-200 shadow-2xl shadow-slate-900/15 overflow-hidden z-50 fade-in"
-          >
-            <div class="px-3.5 py-2.5 border-b border-chalk-200 bg-chalk-50 flex items-center justify-between">
-              <span class="text-[11px] font-bold uppercase tracking-wider text-slate-500">Switch Tournament</span>
-              <span id="switcher-count-pill" class="px-2 py-0.5 rounded-full bg-pavilion-100 text-pavilion-800 text-[10px] font-extrabold">0</span>
-            </div>
-            <div id="switcher-dropdown-list" class="max-h-60 overflow-y-auto p-1.5 space-y-1"></div>
-            <div class="p-2 border-t border-chalk-200 bg-chalk-50 grid grid-cols-2 gap-1.5">
-              <button
-                type="button"
-                onclick="closeSwitcherMenu(); goToHub();"
-                class="flex items-center justify-center gap-1.5 py-2 px-2.5 rounded-xl bg-white hover:bg-chalk-100 text-slate-700 border border-chalk-200 text-xs font-bold transition"
-              >
-                <i class="fa-solid fa-table-cells-large text-[11px] text-pavilion-700"></i> All Hub
-              </button>
-              <button
-                type="button"
-                onclick="closeSwitcherMenu(); goToSetup();"
-                class="flex items-center justify-center gap-1.5 py-2 px-2.5 rounded-xl bg-pavilion-800 hover:bg-pavilion-900 text-white text-xs font-bold transition"
-              >
-                <i class="fa-solid fa-plus text-[11px]"></i> New Cup
-              </button>
-            </div>
-          </div>
-        </div>
-
         <!-- Tournament View Header Actions -->
-        <div id="header-actions" class="hidden flex items-center gap-2 shrink-0">
+        <div id="header-actions" class="hidden flex items-center gap-1.5 sm:gap-2 shrink-0">
           <button
             type="button"
             onclick="openShareModal('all')"
-            class="inline-flex items-center gap-1.5 px-2.5 sm:px-3 py-2 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-pavilion-950 text-xs sm:text-sm font-extrabold transition shadow-sm active:scale-95"
+            class="inline-flex items-center justify-center gap-1.5 h-9 px-2.5 sm:px-3 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-pavilion-950 text-xs sm:text-sm font-extrabold transition shadow-sm active:scale-95"
             title="Share on WhatsApp"
           >
             <i class="fa-brands fa-whatsapp text-sm"></i>
@@ -253,44 +224,93 @@
           </button>
         </div>
       </div>
+
+      <!-- Row 2 Full-Width (Mobile) / Inline Before Sync (Desktop): Custom Seamless Tournament Switcher -->
+      <div id="header-switcher-wrap" class="order-3 sm:order-2 relative w-full sm:w-auto sm:ml-auto hidden">
+        <button
+          id="header-switcher-btn"
+          type="button"
+          onclick="toggleSwitcherMenu(event)"
+          class="w-full sm:w-auto inline-flex items-center justify-between sm:justify-start gap-2 h-9 px-3 rounded-xl bg-white/10 hover:bg-white/20 border border-white/20 text-white text-xs sm:text-sm font-semibold transition shadow-sm active:scale-95"
+          aria-haspopup="true"
+          aria-expanded="false"
+        >
+          <div class="flex items-center gap-2 min-w-0">
+            <!-- Cricket Stumps Mini Icon -->
+            <svg class="w-4 h-4 text-brass-400 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
+              <path d="M7 5v15M12 5v15M17 5v15M6 5h12"/>
+            </svg>
+            <span id="header-switcher-label" class="truncate sm:max-w-[170px]">Tournaments</span>
+          </div>
+          <i id="header-switcher-chevron" class="fa-solid fa-chevron-down text-[10px] text-emerald-200 transition-transform duration-200 shrink-0"></i>
+        </button>
+
+        <!-- Custom Dropdown Menu (Full-width under button on mobile, right-aligned on desktop) -->
+        <div
+          id="switcher-dropdown-menu"
+          class="hidden absolute left-0 right-0 sm:left-auto sm:right-0 mt-2 sm:w-72 rounded-2xl bg-white border border-chalk-200 shadow-2xl shadow-slate-900/20 overflow-hidden z-50 fade-in"
+        >
+          <div class="px-3.5 py-2.5 border-b border-chalk-200 bg-chalk-50 flex items-center justify-between">
+            <span class="text-[11px] font-bold uppercase tracking-wider text-slate-500">Switch Tournament</span>
+            <span id="switcher-count-pill" class="px-2 py-0.5 rounded-full bg-pavilion-100 text-pavilion-800 text-[10px] font-extrabold">0</span>
+          </div>
+          <div id="switcher-dropdown-list" class="max-h-60 overflow-y-auto p-1.5 space-y-1"></div>
+          <div class="p-2 border-t border-chalk-200 bg-chalk-50 grid grid-cols-2 gap-1.5">
+            <button
+              type="button"
+              onclick="closeSwitcherMenu(); goToHub();"
+              class="flex items-center justify-center gap-1.5 py-2 px-2.5 rounded-xl bg-white hover:bg-chalk-100 text-slate-700 border border-chalk-200 text-xs font-bold transition"
+            >
+              <i class="fa-solid fa-table-cells-large text-[11px] text-pavilion-700"></i> All Hub
+            </button>
+            <button
+              type="button"
+              onclick="closeSwitcherMenu(); goToSetup();"
+              class="flex items-center justify-center gap-1.5 py-2 px-2.5 rounded-xl bg-pavilion-800 hover:bg-pavilion-900 text-white text-xs font-bold transition"
+            >
+              <i class="fa-solid fa-plus text-[11px]"></i> New Cup
+            </button>
+          </div>
+        </div>
+      </div>
     </div>
   </header>
 
   <!-- Main Workspace -->
-  <main class="flex-1 w-full max-w-5xl mx-auto px-4 py-6 sm:py-8">
+  <main class="flex-1 w-full max-w-5xl mx-auto px-3 sm:px-4 py-4 sm:py-8">
     <!-- ==================== TOURNAMENT HUB VIEW ==================== -->
-    <section id="hub-view" class="fade-in space-y-6">
-      <!-- Stadium Hub Hero Banner -->
-      <div class="relative overflow-hidden rounded-2xl bg-pavilion-900 border border-pavilion-800 shadow-lg turf-stripes">
+    <section id="hub-view" class="fade-in space-y-5 sm:space-y-6">
+      <!-- Stadium Hub Hero Banner (Clear Stadium Photo + Balanced Scrim) -->
+      <div class="relative overflow-hidden rounded-2xl bg-pavilion-900 border border-white/15 shadow-xl turf-stripes">
         <img
           src="https://images.unsplash.com/photo-1531415074968-036ba1b575da?auto=format&fit=crop&w=1400&q=80"
           alt="Cricket Stadium"
           onerror="this.style.display='none'"
-          class="absolute inset-0 w-full h-full object-cover object-center opacity-30"
+          class="absolute inset-0 w-full h-full object-cover object-center opacity-100"
         />
-        <div class="absolute inset-0 bg-gradient-to-r from-pavilion-950/95 via-pavilion-900/80 to-pavilion-800/65"></div>
+        <div class="absolute inset-0 bg-gradient-to-r from-pavilion-950/85 via-pavilion-900/50 to-pavilion-900/20"></div>
 
-        <div class="relative p-6 sm:p-8 flex flex-col sm:flex-row sm:items-center justify-between gap-5">
+        <div class="relative p-5 sm:p-8 flex flex-col sm:flex-row sm:items-center justify-between gap-4 sm:gap-5">
           <div>
-            <span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-white/15 text-brass-100 border border-white/20 text-xs font-bold uppercase tracking-wider mb-3">
+            <span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-pavilion-950/45 backdrop-blur-sm text-brass-100 border border-white/25 text-xs font-bold uppercase tracking-wider mb-3">
               <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none">
                 <circle cx="12" cy="12" r="9.5" fill="#dc2626" stroke="#ffffff" stroke-width="1.5"/>
                 <path d="M6.5 7.5C9.5 10.5 13.5 14.5 17.5 16.5" stroke="#fef3c7" stroke-width="1.5" stroke-dasharray="2.2 1.8" stroke-linecap="round"/>
               </svg>
               Tournament Hub
             </span>
-            <h2 class="font-scoreboard text-3xl sm:text-4xl font-extrabold text-white tracking-wide uppercase">
+            <h2 class="font-scoreboard text-3xl sm:text-4xl font-extrabold text-white tracking-wide uppercase drop-shadow-sm">
               RC24 Tournaments
             </h2>
-            <p class="text-sm text-emerald-100/85 mt-1 max-w-xl">
+            <p class="text-sm text-emerald-50/95 mt-1 max-w-xl drop-shadow-sm">
               Manage multiple leagues at once, track Net Run Rate, and play with friends.
             </p>
           </div>
-          <div class="flex flex-wrap items-center gap-2.5 shrink-0">
+          <div class="grid grid-cols-2 sm:flex sm:flex-wrap items-center gap-2.5 shrink-0 w-full sm:w-auto">
             <button
               type="button"
               onclick="goToSetup()"
-              class="inline-flex items-center justify-center gap-2 px-4 py-3 rounded-xl bg-white/15 hover:bg-white/25 text-white border border-white/25 text-xs sm:text-sm font-bold transition active:scale-95"
+              class="inline-flex items-center justify-center gap-2 px-3 sm:px-4 py-3 rounded-xl bg-pavilion-950/45 hover:bg-pavilion-950/65 backdrop-blur-sm text-white border border-white/30 text-xs sm:text-sm font-bold transition active:scale-95 whitespace-nowrap"
             >
               <i class="fa-solid fa-plus text-brass-400"></i>
               New Tournament
@@ -298,7 +318,7 @@
             <button
               type="button"
               onclick="openLiveDemo()"
-              class="inline-flex items-center justify-center gap-2 px-4 py-3 rounded-xl bg-white/15 hover:bg-white/25 text-white border border-white/25 text-xs sm:text-sm font-bold transition active:scale-95"
+              class="inline-flex items-center justify-center gap-2 px-3 sm:px-4 py-3 rounded-xl bg-pavilion-950/45 hover:bg-pavilion-950/65 backdrop-blur-sm text-white border border-white/30 text-xs sm:text-sm font-bold transition active:scale-95 whitespace-nowrap"
             >
               <i class="fa-solid fa-wand-magic-sparkles text-brass-400"></i>
               Demo
@@ -308,7 +328,7 @@
       </div>
 
       <!-- Live Sync & Room Bar -->
-      <div id="hub-sync-bar" class="rounded-2xl bg-white/95 border border-chalk-200 px-4 py-3 shadow-sm flex flex-wrap items-center justify-between gap-3">
+      <div id="hub-sync-bar" class="rounded-2xl bg-white/95 backdrop-blur-sm border border-chalk-200 px-3.5 sm:px-4 py-3 shadow-md flex flex-col sm:flex-row sm:items-center justify-between gap-3">
         <div class="flex items-center gap-2.5 min-w-0">
           <span id="hub-sync-dot" class="w-2.5 h-2.5 rounded-full bg-amber-400 animate-pulse shrink-0"></span>
           <div class="min-w-0">
@@ -323,18 +343,18 @@
             </p>
           </div>
         </div>
-        <div class="flex items-center gap-2 shrink-0">
+        <div class="grid grid-cols-2 sm:flex items-center gap-2 shrink-0 w-full sm:w-auto">
           <button
             type="button"
             onclick="copyInviteLink()"
-            class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-pavilion-50 hover:bg-pavilion-100 border border-pavilion-600/25 text-pavilion-900 text-xs font-bold transition active:scale-95"
+            class="inline-flex items-center justify-center gap-1.5 px-3 py-2 sm:py-1.5 rounded-xl bg-pavilion-50 hover:bg-pavilion-100 border border-pavilion-600/25 text-pavilion-900 text-xs font-bold transition active:scale-95 whitespace-nowrap"
           >
             <i class="fa-solid fa-link text-[11px]"></i> Copy Link
           </button>
           <button
             type="button"
             onclick="openSyncModal()"
-            class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-chalk-100 hover:bg-chalk-200 text-slate-700 text-xs font-bold transition active:scale-95"
+            class="inline-flex items-center justify-center gap-1.5 px-3 py-2 sm:py-1.5 rounded-xl bg-chalk-100 hover:bg-chalk-200 text-slate-700 text-xs font-bold transition active:scale-95 whitespace-nowrap"
           >
             <i class="fa-solid fa-sliders text-[11px]"></i> Room
           </button>
@@ -346,48 +366,48 @@
     </section>
 
     <!-- ==================== SETUP VIEW ==================== -->
-    <section id="setup-view" class="fade-in max-w-2xl mx-auto space-y-6 hidden">
+    <section id="setup-view" class="fade-in max-w-2xl mx-auto space-y-5 sm:space-y-6 hidden">
       <!-- Back to Hub link -->
       <div id="setup-back-wrap" class="hidden">
         <button
           type="button"
           onclick="goToHub()"
-          class="inline-flex items-center gap-2 text-xs font-bold text-pavilion-800 hover:text-pavilion-950 bg-white/80 px-3 py-1.5 rounded-lg border border-chalk-200 shadow-sm transition"
+          class="inline-flex items-center gap-2 text-xs font-bold text-pavilion-900 hover:text-pavilion-950 bg-white/90 backdrop-blur-sm px-3 py-1.5 rounded-lg border border-chalk-200 shadow-sm transition"
         >
           <i class="fa-solid fa-arrow-left"></i> Back to Tournament Hub
         </button>
       </div>
 
-      <!-- Hero Card with Cricket Stadium Banner -->
-      <div class="relative overflow-hidden rounded-2xl bg-pavilion-900 border border-pavilion-800 shadow-lg turf-stripes">
+      <!-- Hero Card with Clear Cricket Stadium Banner -->
+      <div class="relative overflow-hidden rounded-2xl bg-pavilion-900 border border-white/15 shadow-xl turf-stripes">
         <img
           src="https://images.unsplash.com/photo-1531415074968-036ba1b575da?auto=format&fit=crop&w=1400&q=80"
           alt="Cricket Ground"
           onerror="this.style.display='none'"
-          class="absolute inset-0 w-full h-full object-cover object-center opacity-30"
+          class="absolute inset-0 w-full h-full object-cover object-center opacity-100"
         />
-        <div class="absolute inset-0 bg-gradient-to-r from-pavilion-950/95 via-pavilion-900/80 to-pavilion-800/65"></div>
+        <div class="absolute inset-0 bg-gradient-to-r from-pavilion-950/85 via-pavilion-900/50 to-pavilion-900/20"></div>
 
-        <div class="relative p-6 sm:p-8 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+        <div class="relative p-5 sm:p-8 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
           <div>
-            <span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-white/15 text-brass-100 border border-white/20 text-xs font-bold uppercase tracking-wider mb-3">
+            <span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-pavilion-950/45 backdrop-blur-sm text-brass-100 border border-white/25 text-xs font-bold uppercase tracking-wider mb-3">
               <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none">
                 <circle cx="12" cy="12" r="9.5" fill="#dc2626" stroke="#ffffff" stroke-width="1.5"/>
                 <path d="M6.5 7.5C9.5 10.5 13.5 14.5 17.5 16.5" stroke="#fef3c7" stroke-width="1.5" stroke-dasharray="2.2 1.8" stroke-linecap="round"/>
               </svg>
               Real Cricket 24
             </span>
-            <h2 class="font-scoreboard text-3xl sm:text-4xl font-extrabold text-white tracking-wide uppercase">
+            <h2 class="font-scoreboard text-3xl sm:text-4xl font-extrabold text-white tracking-wide uppercase drop-shadow-sm">
               Create Your Tournament
             </h2>
-            <p class="text-sm text-emerald-100/85 mt-1">
+            <p class="text-sm text-emerald-50/95 mt-1 drop-shadow-sm">
               Set match overs, pick your knockout stage, add friends, and start playing.
             </p>
           </div>
           <button
             type="button"
             onclick="openLiveDemo()"
-            class="shrink-0 inline-flex items-center justify-center gap-2 px-4 py-3 rounded-xl bg-white/15 hover:bg-white/25 text-white border border-white/25 text-xs sm:text-sm font-bold transition active:scale-95"
+            class="shrink-0 w-full sm:w-auto inline-flex items-center justify-center gap-2 px-4 py-3 rounded-xl bg-pavilion-950/45 hover:bg-pavilion-950/65 backdrop-blur-sm text-white border border-white/30 text-xs sm:text-sm font-bold transition active:scale-95"
           >
             <i class="fa-solid fa-wand-magic-sparkles text-brass-400"></i>
             Demo
@@ -396,7 +416,7 @@
       </div>
 
       <!-- Tournament Settings Card -->
-      <div class="rounded-2xl bg-white border border-chalk-200 p-5 sm:p-6 space-y-5 shadow-sm">
+      <div class="rounded-2xl bg-white border border-chalk-200 p-4 sm:p-6 space-y-5 shadow-md">
         <h3 class="text-xs font-extrabold uppercase tracking-wider text-pavilion-800 flex items-center gap-2 border-b border-chalk-100 pb-3">
           <svg class="w-4 h-4 text-leather-600" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
             <path d="M7 4v16M12 4v16M17 4v16M5.5 4h13"/>
@@ -581,7 +601,7 @@
       </div>
 
       <!-- Squad / Friends List Card -->
-      <div class="rounded-2xl bg-white border border-chalk-200 p-5 sm:p-6 space-y-4 shadow-sm">
+      <div class="rounded-2xl bg-white border border-chalk-200 p-4 sm:p-6 space-y-4 shadow-md">
         <div class="flex items-center justify-between gap-2 border-b border-chalk-100 pb-3">
           <h3 class="text-xs font-extrabold uppercase tracking-wider text-pavilion-800 flex items-center gap-2">
             <i class="fa-solid fa-users text-pavilion-700"></i>
@@ -623,7 +643,7 @@
       <button
         type="button"
         onclick="generateTournament()"
-        class="w-full py-4 px-6 rounded-2xl bg-gradient-to-r from-pavilion-900 via-pavilion-800 to-pavilion-900 hover:from-pavilion-950 hover:to-pavilion-900 text-white font-scoreboard text-xl font-extrabold uppercase tracking-wider shadow-lg border border-brass-400/50 transition active:scale-[0.99] flex items-center justify-center gap-2.5"
+        class="w-full py-4 px-6 rounded-2xl bg-gradient-to-r from-pavilion-900 via-pavilion-800 to-pavilion-900 hover:from-pavilion-950 hover:to-pavilion-900 text-white font-scoreboard text-xl font-extrabold uppercase tracking-wider shadow-xl border border-brass-400/50 transition active:scale-[0.99] flex items-center justify-center gap-2.5"
       >
         <i class="fa-solid fa-trophy text-brass-400"></i>
         Start Tournament
@@ -631,11 +651,14 @@
     </section>
 
     <!-- ==================== TOURNAMENT MATCH CENTRE VIEW ==================== -->
-    <section id="tournament-view" class="fade-in space-y-5 hidden">
+    <section id="tournament-view" class="fade-in space-y-4 sm:space-y-5 hidden">
+      <!-- Compact Tournament Format Meta Bar (Mobile Only — replaces cramped header subtitle) -->
+      <div id="mobile-tournament-meta" class="sm:hidden flex flex-wrap items-center justify-center gap-x-2 gap-y-1 px-3 py-2 rounded-xl bg-pavilion-950/75 backdrop-blur-md border border-white/15 text-[11px] font-bold text-emerald-50 shadow-sm"></div>
+
       <!-- Live Demo Sandbox Panel -->
-      <div id="live-demo-panel" class="hidden rounded-2xl bg-white border-2 border-brass-400/80 shadow-md overflow-hidden">
-        <div class="px-4 sm:px-5 py-3 bg-gradient-to-r from-pavilion-950 via-pavilion-900 to-pavilion-800 text-white flex flex-wrap items-center justify-between gap-2.5">
-          <div class="flex items-center gap-2.5 min-w-0">
+      <div id="live-demo-panel" class="hidden rounded-2xl bg-white border-2 border-brass-400/80 shadow-lg overflow-hidden">
+        <div class="px-3.5 sm:px-5 py-3 bg-gradient-to-r from-pavilion-950 via-pavilion-900 to-pavilion-800 text-white flex flex-wrap items-center justify-between gap-2">
+          <div class="flex items-center gap-2 min-w-0">
             <span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-brass-400/20 border border-brass-400/50 text-brass-200 text-[11px] font-extrabold uppercase tracking-wider shrink-0">
               <i class="fa-solid fa-wand-magic-sparkles"></i> Live Demo
             </span>
@@ -676,7 +699,7 @@
           </div>
         </div>
 
-        <div id="live-demo-body" class="p-4 sm:p-5 bg-brass-50/40 space-y-4 border-t border-brass-400/30">
+        <div id="live-demo-body" class="p-3.5 sm:p-5 bg-brass-50/40 space-y-4 border-t border-brass-400/30">
           <!-- Row 1: Name, Overs, Players, Played Matches -->
           <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3.5">
             <div class="space-y-1">
@@ -847,7 +870,7 @@
       </div>
 
       <!-- Champion Celebration Banner -->
-      <div id="champion-banner" class="hidden relative overflow-hidden rounded-2xl bg-gradient-to-r from-pavilion-900 via-pavilion-800 to-pavilion-900 border-2 border-brass-400 p-6 text-center shadow-lg turf-stripes">
+      <div id="champion-banner" class="hidden relative overflow-hidden rounded-2xl bg-gradient-to-r from-pavilion-900 via-pavilion-800 to-pavilion-900 border-2 border-brass-400 p-5 sm:p-6 text-center shadow-xl turf-stripes">
         <div class="inline-flex items-center justify-center w-14 h-14 rounded-2xl bg-brass-400/20 border border-brass-400/60 text-brass-400 text-3xl mb-3 shadow-inner">
           <i class="fa-solid fa-trophy"></i>
         </div>
@@ -856,25 +879,25 @@
         <p id="champion-subtext" class="text-sm text-emerald-100 mt-1"></p>
       </div>
 
-      <!-- Navigation Tabs -->
-      <nav class="flex items-center gap-1.5 p-1.5 rounded-2xl bg-white border border-chalk-200 shadow-sm overflow-x-auto">
+      <!-- Navigation Tabs (All 4 fit neatly side-by-side on mobile with no scrollbar or wrapping) -->
+      <nav class="flex items-stretch gap-1 p-1 sm:p-1.5 rounded-2xl bg-white/95 backdrop-blur-sm border border-chalk-200 shadow-md overflow-x-auto no-scrollbar">
         <button
           type="button"
           id="tab-btn-table"
           onclick="switchTab('table')"
-          class="tab-btn flex-1 min-w-[105px] py-2.5 px-3 rounded-xl text-xs sm:text-sm font-bold transition flex items-center justify-center gap-2"
+          class="tab-btn flex-1 min-w-0 py-2 sm:py-2.5 px-1.5 sm:px-3 rounded-xl text-[11px] sm:text-sm font-bold leading-none whitespace-nowrap transition flex flex-col sm:flex-row items-center justify-center gap-1 sm:gap-2"
         >
-          <i class="fa-solid fa-list-ol"></i>
-          <span>Points Table</span>
+          <i class="fa-solid fa-list-ol text-xs sm:text-sm"></i>
+          <span><span class="sm:hidden">Table</span><span class="hidden sm:inline">Points Table</span></span>
         </button>
         <button
           type="button"
           id="tab-btn-fixtures"
           onclick="switchTab('fixtures')"
-          class="tab-btn flex-1 min-w-[100px] py-2.5 px-3 rounded-xl text-xs sm:text-sm font-bold transition flex items-center justify-center gap-2"
+          class="tab-btn flex-1 min-w-0 py-2 sm:py-2.5 px-1.5 sm:px-3 rounded-xl text-[11px] sm:text-sm font-bold leading-none whitespace-nowrap transition flex flex-col sm:flex-row items-center justify-center gap-1 sm:gap-2"
         >
           <!-- Cricket Ball Tab Icon -->
-          <svg class="w-4 h-4 shrink-0" viewBox="0 0 24 24" fill="none">
+          <svg class="w-3.5 h-3.5 sm:w-4 sm:h-4 shrink-0" viewBox="0 0 24 24" fill="none">
             <circle cx="12" cy="12" r="8.5" stroke="currentColor" stroke-width="2"/>
             <path d="M7.5 8.5C10 11 13 13.5 16.5 15.5" stroke="currentColor" stroke-width="1.6" stroke-dasharray="2 1.6" stroke-linecap="round"/>
           </svg>
@@ -884,10 +907,10 @@
           type="button"
           id="tab-btn-playoffs"
           onclick="switchTab('playoffs')"
-          class="tab-btn flex-1 min-w-[105px] py-2.5 px-3 rounded-xl text-xs sm:text-sm font-bold transition flex items-center justify-center gap-2"
+          class="tab-btn flex-1 min-w-0 py-2 sm:py-2.5 px-1.5 sm:px-3 rounded-xl text-[11px] sm:text-sm font-bold leading-none whitespace-nowrap transition flex flex-col sm:flex-row items-center justify-center gap-1 sm:gap-2"
         >
           <!-- Cricket Stumps Tab Icon -->
-          <svg class="w-4 h-4 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
+          <svg class="w-3.5 h-3.5 sm:w-4 sm:h-4 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
             <path d="M7 5v15M12 5v15M17 5v15M6 5h12"/>
           </svg>
           <span>Knockouts</span>
@@ -896,52 +919,54 @@
           type="button"
           id="tab-btn-stats"
           onclick="switchTab('stats')"
-          class="tab-btn flex-1 min-w-[90px] py-2.5 px-3 rounded-xl text-xs sm:text-sm font-bold transition flex items-center justify-center gap-2"
+          class="tab-btn flex-1 min-w-0 py-2 sm:py-2.5 px-1.5 sm:px-3 rounded-xl text-[11px] sm:text-sm font-bold leading-none whitespace-nowrap transition flex flex-col sm:flex-row items-center justify-center gap-1 sm:gap-2"
         >
-          <i class="fa-solid fa-chart-column"></i>
+          <i class="fa-solid fa-chart-column text-xs sm:text-sm"></i>
           <span>Stats</span>
         </button>
       </nav>
 
       <!-- TAB 1: POINTS TABLE -->
-      <div id="tab-content-table" class="tab-content fade-in space-y-4 hidden">
-        <div class="rounded-2xl bg-white border border-chalk-200 overflow-hidden shadow-sm">
-          <div class="px-4 sm:px-5 py-3.5 bg-pavilion-900 text-white flex items-center justify-between gap-2">
-            <div>
-              <h3 class="font-scoreboard text-xl font-extrabold uppercase tracking-wide leading-tight">Live Points Table</h3>
-              <p id="points-table-subtitle" class="text-xs text-emerald-100/80">Top 4 teams qualify for Knockouts</p>
+      <div id="tab-content-table" class="tab-content fade-in space-y-3 sm:space-y-4 hidden">
+        <div class="rounded-2xl bg-white border border-chalk-200 overflow-hidden shadow-lg">
+          <div class="px-3.5 sm:px-5 py-3 sm:py-3.5 bg-pavilion-900 text-white flex items-center justify-between gap-2">
+            <div class="min-w-0">
+              <h3 class="font-scoreboard text-lg sm:text-xl font-extrabold uppercase tracking-wide leading-tight">Live Points Table</h3>
+              <p id="points-table-subtitle" class="text-[11px] sm:text-xs text-emerald-100/85 truncate">Top 4 teams qualify for Knockouts</p>
             </div>
             <button
               type="button"
               onclick="openShareModal('table')"
-              class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-white/15 hover:bg-white/25 text-white border border-white/20 text-xs font-bold transition"
+              class="shrink-0 whitespace-nowrap inline-flex items-center gap-1.5 px-2.5 sm:px-3 py-1.5 rounded-lg bg-white/15 hover:bg-white/25 text-white border border-white/20 text-[11px] sm:text-xs font-bold transition"
             >
-              <i class="fa-brands fa-whatsapp text-emerald-300"></i> Share Table
+              <i class="fa-brands fa-whatsapp text-emerald-300"></i>
+              <span class="sm:hidden">Share</span><span class="hidden sm:inline">Share Table</span>
             </button>
           </div>
 
-          <div class="overflow-x-auto">
+          <div class="overflow-x-auto no-scrollbar">
             <table class="w-full text-left border-collapse">
               <thead>
-                <tr class="bg-chalk-50 text-[11px] uppercase tracking-wider text-slate-500 border-b border-chalk-200">
-                  <th class="py-3 pl-4 pr-2 font-bold w-10">Pos</th>
-                  <th class="py-3 px-2 font-bold">Player / Team</th>
-                  <th class="py-3 px-2 font-bold text-center">M</th>
-                  <th class="py-3 px-2 font-bold text-center">W</th>
-                  <th class="py-3 px-2 font-bold text-center">L</th>
-                  <th class="py-3 px-2 font-bold text-center">T/NR</th>
-                  <th class="py-3 px-2 font-bold text-center text-pavilion-900">Pts</th>
-                  <th class="py-3 px-2 font-bold text-right">NRR</th>
-                  <th class="py-3 pl-2 pr-4 font-bold text-right">Form</th>
+                <tr class="bg-chalk-50 text-[10px] sm:text-[11px] uppercase tracking-wider text-slate-500 border-b border-chalk-200">
+                  <th class="py-2.5 sm:py-3 pl-2.5 sm:pl-4 pr-1 sm:pr-2 font-bold w-8 sm:w-10">Pos</th>
+                  <th class="py-2.5 sm:py-3 px-1.5 sm:px-2 font-bold"><span class="sm:hidden">Team</span><span class="hidden sm:inline">Player / Team</span></th>
+                  <th class="py-2.5 sm:py-3 px-1 sm:px-2 font-bold text-center w-6 sm:w-auto">M</th>
+                  <th class="py-2.5 sm:py-3 px-1 sm:px-2 font-bold text-center w-6 sm:w-auto">W</th>
+                  <th class="py-2.5 sm:py-3 px-1 sm:px-2 font-bold text-center w-6 sm:w-auto">L</th>
+                  <th class="hidden sm:table-cell py-3 px-2 font-bold text-center">T/NR</th>
+                  <th class="py-2.5 sm:py-3 px-1 sm:px-2 font-bold text-center text-pavilion-900 w-7 sm:w-auto">Pts</th>
+                  <th class="py-2.5 sm:py-3 pl-1 pr-2.5 sm:px-2 font-bold text-right whitespace-nowrap">NRR</th>
+                  <th class="hidden sm:table-cell py-3 pl-2 pr-4 font-bold text-right">Form</th>
                 </tr>
               </thead>
-              <tbody id="points-table-body" class="divide-y divide-chalk-100 text-sm"></tbody>
+              <tbody id="points-table-body" class="divide-y divide-chalk-100 text-xs sm:text-sm"></tbody>
             </table>
           </div>
         </div>
 
-        <div class="flex flex-wrap items-center justify-between gap-2 px-2 text-xs text-slate-600 font-medium">
-          <div class="flex flex-wrap items-center gap-3">
+        <!-- Frosted Legend Bar (crisp over vivid stadium backdrop) -->
+        <div class="flex flex-wrap items-center justify-between gap-x-3 gap-y-1.5 px-3.5 py-2.5 rounded-xl bg-white/90 backdrop-blur-sm border border-chalk-200 shadow-sm text-[11px] sm:text-xs text-slate-700 font-medium">
+          <div class="flex flex-wrap items-center gap-x-3 gap-y-1">
             <div class="flex items-center gap-1.5">
               <span class="w-2.5 h-2.5 rounded-full bg-pavilion-600 inline-block"></span>
               <span id="points-table-zone-label">Top 4 Zone</span>
@@ -955,30 +980,30 @@
               <span>Eliminated</span>
             </div>
           </div>
-          <span>Win = 2 pts &bull; Tie/NR = 1 pt &bull; 10 Wkts counts full quota overs</span>
+          <span class="text-slate-600 leading-relaxed">Win = 2 pts &bull; Tie/NR = 1 pt &bull; 10 Wkts counts full quota overs</span>
         </div>
       </div>
 
       <!-- TAB 2: FIXTURES -->
       <div id="tab-content-fixtures" class="tab-content fade-in space-y-4 hidden">
-        <div class="rounded-2xl bg-white border border-chalk-200 p-4 flex flex-wrap items-center justify-between gap-3 shadow-sm">
+        <div class="rounded-2xl bg-white border border-chalk-200 p-3.5 sm:p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3 shadow-md">
           <div>
             <h3 class="font-scoreboard text-xl font-extrabold uppercase tracking-wide text-pavilion-900 leading-tight">League Fixtures</h3>
             <p id="fixtures-counter" class="text-xs text-slate-500 font-medium mt-0.5">0 of 0 League Matches Completed</p>
           </div>
-          <div class="flex items-center gap-1 p-1 rounded-xl bg-chalk-100 border border-chalk-200">
+          <div class="grid grid-cols-3 sm:flex items-center gap-1 p-1 rounded-xl bg-chalk-100 border border-chalk-200 w-full sm:w-auto">
             <button type="button" id="filter-all" onclick="setFixtureFilter('all')" class="fixture-filter px-3 py-1.5 rounded-lg text-xs font-extrabold transition">All</button>
             <button type="button" id="filter-upcoming" onclick="setFixtureFilter('upcoming')" class="fixture-filter px-3 py-1.5 rounded-lg text-xs font-bold transition">Upcoming</button>
             <button type="button" id="filter-completed" onclick="setFixtureFilter('completed')" class="fixture-filter px-3 py-1.5 rounded-lg text-xs font-bold transition">Completed</button>
           </div>
         </div>
 
-        <div id="fixtures-list" class="grid grid-cols-1 md:grid-cols-2 gap-4"></div>
+        <div id="fixtures-list" class="grid grid-cols-1 md:grid-cols-2 gap-3.5 sm:gap-4"></div>
       </div>
 
       <!-- TAB 3: KNOCKOUTS -->
       <div id="tab-content-playoffs" class="tab-content fade-in space-y-4 hidden">
-        <div class="rounded-2xl bg-white border border-chalk-200 p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-3 shadow-sm">
+        <div class="rounded-2xl bg-white border border-chalk-200 p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-3 shadow-md">
           <div>
             <div class="flex items-center gap-2">
               <svg class="w-4 h-4 text-leather-600 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
@@ -1006,8 +1031,8 @@
   </main>
 
   <!-- Site Footer -->
-  <footer class="border-t border-chalk-200 bg-white/80 backdrop-blur-sm mt-auto">
-    <div class="max-w-5xl mx-auto px-4 py-4 flex flex-col sm:flex-row items-center justify-center gap-2 sm:gap-3 text-xs text-slate-600 text-center">
+  <footer class="border-t border-chalk-200 bg-white/90 backdrop-blur-md mt-auto">
+    <div class="max-w-5xl mx-auto px-4 py-3.5 sm:py-4 flex flex-col sm:flex-row items-center justify-center gap-1.5 sm:gap-3 text-xs text-slate-600 text-center">
       <div class="inline-flex items-center gap-2 font-extrabold text-pavilion-900">
         <svg class="w-4 h-4 shrink-0" viewBox="0 0 24 24" fill="none" aria-hidden="true">
           <circle cx="12" cy="12" r="9" fill="#dc2626" stroke="#991b1b" stroke-width="1.2"/>
@@ -1021,9 +1046,9 @@
   </footer>
 
   <!-- ==================== SCORE ENTRY MODAL ==================== -->
-  <div id="score-modal" class="fixed inset-0 z-50 hidden items-center justify-center p-4 bg-slate-900/60 backdrop-blur-sm">
+  <div id="score-modal" class="fixed inset-0 z-50 hidden items-center justify-center p-3 sm:p-4 bg-slate-900/60 backdrop-blur-sm">
     <div class="w-full max-w-md rounded-2xl bg-white border border-chalk-200 shadow-2xl overflow-hidden fade-in max-h-[92vh] flex flex-col">
-      <div class="px-5 py-4 bg-pavilion-900 text-white flex items-center justify-between">
+      <div class="px-4 sm:px-5 py-3.5 sm:py-4 bg-pavilion-900 text-white flex items-center justify-between">
         <div>
           <span class="text-[11px] font-bold uppercase tracking-wider text-emerald-300">Match Result</span>
           <h3 id="modal-match-label" class="font-scoreboard text-xl font-extrabold uppercase tracking-wide">Match 1</h3>
@@ -1033,16 +1058,16 @@
         </button>
       </div>
 
-      <form onsubmit="saveMatchResult(event)" class="p-5 space-y-4 overflow-y-auto">
+      <form onsubmit="saveMatchResult(event)" class="p-4 sm:p-5 space-y-4 overflow-y-auto">
         <input type="hidden" id="modal-match-id" />
 
         <!-- No Result Toggle (League Only) -->
-        <div id="no-result-wrap" class="flex items-center justify-between p-3 rounded-xl bg-chalk-50 border border-chalk-200">
-          <div>
+        <div id="no-result-wrap" class="flex items-center justify-between p-3 rounded-xl bg-chalk-50 border border-chalk-200 gap-3">
+          <div class="min-w-0">
             <span class="text-xs font-bold text-slate-800 block">No Result / Rain Washout</span>
             <span class="text-[11px] text-slate-500">Splits 1 point each (no NRR impact)</span>
           </div>
-          <label class="relative inline-flex items-center cursor-pointer">
+          <label class="relative inline-flex items-center cursor-pointer shrink-0">
             <input id="input-no-result" type="checkbox" onchange="toggleNoResultMode()" class="sr-only peer" />
             <div class="w-10 h-5 bg-slate-300 rounded-full peer peer-checked:bg-pavilion-700 transition-colors after:content-[''] after:absolute after:top-0.5 after:left-0.5 after:bg-white after:rounded-full after:h-4 after:w-4 after:transition-all peer-checked:after:translate-x-5"></div>
           </label>
@@ -1050,12 +1075,12 @@
 
         <div id="innings-inputs-wrap" class="space-y-4">
           <!-- Team 1 Innings -->
-          <div class="p-4 rounded-xl bg-chalk-50 border border-chalk-200 space-y-3">
+          <div class="p-3.5 sm:p-4 rounded-xl bg-chalk-50 border border-chalk-200 space-y-3">
             <div class="flex items-center justify-between gap-2">
-              <span class="text-xs font-extrabold uppercase tracking-wider text-pavilion-800">1st Innings</span>
+              <span class="text-xs font-extrabold uppercase tracking-wider text-pavilion-800 shrink-0">1st Innings</span>
               <span id="modal-t1-name" class="text-sm font-bold text-slate-900 truncate">Team 1</span>
             </div>
-            <div class="grid grid-cols-3 gap-2.5">
+            <div class="grid grid-cols-3 gap-2">
               <div>
                 <label class="block text-[11px] font-bold text-slate-500 mb-1">Runs</label>
                 <input id="input-t1-runs" type="number" min="0" max="999" oninput="checkTieState()" placeholder="64" class="w-full px-3 py-2 rounded-lg bg-white border border-chalk-200 text-slate-900 text-sm font-bold focus:outline-none focus:border-pavilion-700" />
@@ -1072,12 +1097,12 @@
           </div>
 
           <!-- Team 2 Innings -->
-          <div class="p-4 rounded-xl bg-chalk-50 border border-chalk-200 space-y-3">
+          <div class="p-3.5 sm:p-4 rounded-xl bg-chalk-50 border border-chalk-200 space-y-3">
             <div class="flex items-center justify-between gap-2">
-              <span class="text-xs font-extrabold uppercase tracking-wider text-leather-600">2nd Innings</span>
+              <span class="text-xs font-extrabold uppercase tracking-wider text-leather-600 shrink-0">2nd Innings</span>
               <span id="modal-t2-name" class="text-sm font-bold text-slate-900 truncate">Team 2</span>
             </div>
-            <div class="grid grid-cols-3 gap-2.5">
+            <div class="grid grid-cols-3 gap-2">
               <div>
                 <label class="block text-[11px] font-bold text-slate-500 mb-1">Runs</label>
                 <input id="input-t2-runs" type="number" min="0" max="999" oninput="checkTieState()" placeholder="60" class="w-full px-3 py-2 rounded-lg bg-white border border-chalk-200 text-slate-900 text-sm font-bold focus:outline-none focus:border-pavilion-700" />
@@ -1094,7 +1119,7 @@
           </div>
 
           <!-- Super Over Tiebreaker -->
-          <div id="super-over-section" class="hidden p-4 rounded-xl bg-brass-50 border border-brass-400/60 space-y-2.5">
+          <div id="super-over-section" class="hidden p-3.5 sm:p-4 rounded-xl bg-brass-50 border border-brass-400/60 space-y-2.5">
             <span class="block text-xs font-extrabold uppercase tracking-wider text-brass-700">
               <i class="fa-solid fa-bolt mr-1"></i> Scores Tied! Select Result
             </span>
@@ -1153,9 +1178,9 @@
   </div>
 
   <!-- ==================== WHATSAPP SHARE MODAL ==================== -->
-  <div id="share-modal" class="fixed inset-0 z-50 hidden items-center justify-center p-4 bg-slate-900/60 backdrop-blur-sm">
+  <div id="share-modal" class="fixed inset-0 z-50 hidden items-center justify-center p-3 sm:p-4 bg-slate-900/60 backdrop-blur-sm">
     <div class="w-full max-w-md rounded-2xl bg-white border border-chalk-200 shadow-2xl overflow-hidden fade-in max-h-[92vh] flex flex-col">
-      <div class="px-5 py-4 bg-pavilion-900 text-white flex items-center justify-between">
+      <div class="px-4 sm:px-5 py-3.5 sm:py-4 bg-pavilion-900 text-white flex items-center justify-between">
         <div>
           <span class="text-[11px] font-bold uppercase tracking-wider text-emerald-300">WhatsApp Export</span>
           <h3 class="font-scoreboard text-xl font-extrabold uppercase tracking-wide flex items-center gap-2">
@@ -1167,7 +1192,7 @@
         </button>
       </div>
 
-      <div class="p-5 space-y-4 overflow-y-auto">
+      <div class="p-4 sm:p-5 space-y-4 overflow-y-auto">
         <div class="grid grid-cols-3 gap-1.5 p-1 rounded-xl bg-chalk-100 border border-chalk-200">
           <button type="button" id="share-scope-all" onclick="setShareScope('all')" class="py-2 rounded-lg text-xs font-extrabold transition">All</button>
           <button type="button" id="share-scope-table" onclick="setShareScope('table')" class="py-2 rounded-lg text-xs font-bold transition">Table</button>
@@ -1202,7 +1227,7 @@
   </div>
 
   <!-- ==================== DELETE CONFIRMATION MODAL ==================== -->
-  <div id="delete-modal" class="fixed inset-0 z-50 hidden items-center justify-center p-4 bg-slate-900/60 backdrop-blur-sm">
+  <div id="delete-modal" class="fixed inset-0 z-50 hidden items-center justify-center p-3 sm:p-4 bg-slate-900/60 backdrop-blur-sm">
     <div class="w-full max-w-sm rounded-2xl bg-white border border-chalk-200 shadow-2xl overflow-hidden fade-in">
       <div class="p-6 text-center space-y-3">
         <div class="w-12 h-12 mx-auto rounded-2xl bg-leather-50 border border-leather-600/20 text-leather-600 flex items-center justify-center text-xl">
@@ -1233,9 +1258,9 @@
   </div>
 
   <!-- ==================== LIVE SYNC & ROOM MODAL ==================== -->
-  <div id="sync-modal" class="fixed inset-0 z-50 hidden items-center justify-center p-4 bg-slate-900/60 backdrop-blur-sm">
+  <div id="sync-modal" class="fixed inset-0 z-50 hidden items-center justify-center p-3 sm:p-4 bg-slate-900/60 backdrop-blur-sm">
     <div class="w-full max-w-md rounded-2xl bg-white border border-chalk-200 shadow-2xl overflow-hidden fade-in max-h-[92vh] flex flex-col">
-      <div class="px-5 py-4 bg-pavilion-900 text-white flex items-center justify-between">
+      <div class="px-4 sm:px-5 py-3.5 sm:py-4 bg-pavilion-900 text-white flex items-center justify-between">
         <div>
           <span class="text-[11px] font-bold uppercase tracking-wider text-emerald-300">Multi-Device Sync</span>
           <h3 class="font-scoreboard text-xl font-extrabold uppercase tracking-wide flex items-center gap-2">
@@ -1247,7 +1272,7 @@
         </button>
       </div>
 
-      <div class="p-5 space-y-4 overflow-y-auto">
+      <div class="p-4 sm:p-5 space-y-4 overflow-y-auto">
         <!-- Connection Status Banner -->
         <div id="sync-modal-status-card" class="p-3.5 rounded-xl bg-chalk-50 border border-chalk-200 flex items-start gap-3">
           <span id="sync-modal-dot" class="w-2.5 h-2.5 rounded-full bg-amber-400 animate-pulse mt-1 shrink-0"></span>
@@ -1379,7 +1404,6 @@
       storageBucket: "rc24-arena.firebasestorage.app",
       messagingSenderId: "259342183303",
       appId: "1:259342183303:web:ef877bb3834b430c838122"
-
     };
 
     const appId = typeof __app_id !== 'undefined' ? __app_id : 'rc24-arena';
@@ -2292,6 +2316,7 @@
       const headerActions = document.getElementById('header-actions');
       const headerTitle = document.getElementById('header-title');
       const headerSubtitle = document.getElementById('header-subtitle');
+      const mobileMeta = document.getElementById('mobile-tournament-meta');
       const setupBackWrap = document.getElementById('setup-back-wrap');
 
       // Hide all views first
@@ -2328,19 +2353,19 @@
         if (headerActions) headerActions.classList.remove('hidden');
 
         if (headerTitle) headerTitle.textContent = state.name;
-        if (headerSubtitle) {
-          const demoBadge = isDemoMode
-            ? '<span class="px-1.5 py-0.5 rounded bg-brass-400/25 text-brass-200 text-[10px] font-extrabold uppercase tracking-wider">Demo</span>'
-            : '';
-          headerSubtitle.innerHTML = `
-            ${demoBadge}
-            <span>${state.players.length} Players</span>
-            <span>&bull;</span>
-            <span>${state.overs} Overs</span>
-            <span>&bull;</span>
-            <span>${escapeHtml(knockoutFormatLabel(state.knockoutFormat))}</span>
-          `;
-        }
+        const demoBadge = isDemoMode
+          ? '<span class="px-1.5 py-0.5 rounded bg-brass-400/25 text-brass-200 text-[10px] font-extrabold uppercase tracking-wider">Demo</span>'
+          : '';
+        const metaMarkup = `
+          ${demoBadge}
+          <span>${state.players.length} Players</span>
+          <span>&bull;</span>
+          <span>${state.overs} Overs</span>
+          <span>&bull;</span>
+          <span>${escapeHtml(knockoutFormatLabel(state.knockoutFormat))}</span>
+        `;
+        if (headerSubtitle) headerSubtitle.innerHTML = metaMarkup;
+        if (mobileMeta) mobileMeta.innerHTML = metaMarkup;
 
         const liveDemoPanel = document.getElementById('live-demo-panel');
         if (liveDemoPanel) {
@@ -2379,7 +2404,7 @@
 
       if (syncStatus === 'connecting' && appStore.tournaments.length === 0) {
         grid.innerHTML = `
-          <div class="md:col-span-2 rounded-2xl bg-white border border-chalk-200 p-10 text-center shadow-sm space-y-3">
+          <div class="md:col-span-2 rounded-2xl bg-white/95 backdrop-blur-sm border border-chalk-200 p-10 text-center shadow-md space-y-3">
             <div class="w-12 h-12 mx-auto rounded-2xl bg-pavilion-50 border border-pavilion-600/20 flex items-center justify-center text-pavilion-800 text-lg">
               <i class="fa-solid fa-spinner fa-spin"></i>
             </div>
@@ -2391,7 +2416,7 @@
 
       if (appStore.tournaments.length === 0) {
         grid.innerHTML = `
-          <div class="md:col-span-2 rounded-2xl bg-white border border-chalk-200 p-10 sm:p-12 text-center shadow-sm space-y-4">
+          <div class="md:col-span-2 rounded-2xl bg-white/95 backdrop-blur-sm border border-chalk-200 p-8 sm:p-12 text-center shadow-lg space-y-4">
             <div class="w-14 h-14 mx-auto rounded-2xl bg-pavilion-50 border border-pavilion-600/20 text-pavilion-800 flex items-center justify-center text-2xl">
               <i class="fa-solid fa-trophy text-brass-500"></i>
             </div>
@@ -2427,7 +2452,7 @@
           : null;
 
         return `
-          <article class="rounded-2xl bg-white border border-chalk-200 p-5 shadow-sm hover:border-pavilion-600/40 hover:shadow-md transition flex flex-col justify-between gap-4">
+          <article class="rounded-2xl bg-white/95 backdrop-blur-sm border border-chalk-200 p-4 sm:p-5 shadow-md hover:border-pavilion-600/40 hover:shadow-lg transition flex flex-col justify-between gap-4">
             <div class="space-y-3">
               <div class="flex items-start justify-between gap-3">
                 <div class="min-w-0">
@@ -3628,7 +3653,7 @@
         const btn = document.getElementById(`tab-btn-${key}`);
         if (!btn) return;
         const active = state.activeTab === key;
-        btn.className = `tab-btn flex-1 min-w-[95px] py-2.5 px-3 rounded-xl text-xs sm:text-sm font-bold transition flex items-center justify-center gap-2 ${
+        btn.className = `tab-btn flex-1 min-w-0 py-2 sm:py-2.5 px-1.5 sm:px-3 rounded-xl text-[11px] sm:text-sm font-bold leading-none whitespace-nowrap transition flex flex-col sm:flex-row items-center justify-center gap-1 sm:gap-2 ${
           isDirect && (key === 'table' || key === 'fixtures') ? 'hidden ' : ''
         }${
           active
@@ -3651,7 +3676,7 @@
       else if (state.activeTab === 'stats') renderStats();
     }
 
-    // ==================== TAB 1: POINTS TABLE ====================
+    // ==================== TAB 1: POINTS TABLE (Mobile-Optimized) ====================
     function renderPointsTable() {
       const body = document.getElementById('points-table-body');
       const subtitle = document.getElementById('points-table-subtitle');
@@ -3674,12 +3699,12 @@
         const nrrClass = s.nrr > 0.0005 ? 'text-pavilion-700' : (s.nrr < -0.0005 ? 'text-leather-600' : 'text-slate-500');
 
         const qualBadge = s.qualStatus === 'Q'
-          ? `<span class="px-1.5 py-0.5 rounded bg-pavilion-100 text-pavilion-800 border border-pavilion-600/30 text-[10px] font-extrabold shrink-0" title="Mathematically Qualified">Q</span>`
+          ? `<span class="px-1.5 py-0.5 rounded bg-pavilion-100 text-pavilion-800 border border-pavilion-600/30 text-[9px] sm:text-[10px] font-extrabold leading-none shrink-0" title="Mathematically Qualified">Q</span>`
           : (s.qualStatus === 'E'
-            ? `<span class="px-1.5 py-0.5 rounded bg-leather-50 text-leather-600 border border-leather-600/25 text-[10px] font-extrabold shrink-0" title="Mathematically Eliminated">E</span>`
+            ? `<span class="px-1.5 py-0.5 rounded bg-leather-50 text-leather-600 border border-leather-600/25 text-[9px] sm:text-[10px] font-extrabold leading-none shrink-0" title="Mathematically Eliminated">E</span>`
             : '');
 
-        const formHtml = s.form.length > 0
+        const desktopFormHtml = s.form.length > 0
           ? s.form.map(f => {
               const cls = f === 'W'
                 ? 'bg-emerald-600 text-white'
@@ -3690,28 +3715,43 @@
             }).join('')
           : `<span class="text-[11px] text-slate-300 font-semibold">—</span>`;
 
+        const mobileFormHtml = s.form.length > 0
+          ? s.form.slice(-4).map(f => {
+              const cls = f === 'W'
+                ? 'bg-emerald-600 text-white'
+                : f === 'L'
+                  ? 'bg-leather-600 text-white'
+                  : 'bg-brass-100 text-brass-700 border border-brass-400/40';
+              return `<span class="inline-flex items-center justify-center w-3.5 h-3.5 rounded text-[8px] font-extrabold leading-none ${cls}">${f === 'NR' ? 'N' : f}</span>`;
+            }).join('')
+          : '';
+
         return `
           <tr class="hover:bg-chalk-50 transition ${inZone ? 'border-l-4 border-l-pavilion-600 bg-pavilion-50/25' : 'border-l-4 border-l-transparent'}">
-            <td class="py-3 pl-3 pr-2 font-scoreboard text-lg font-extrabold ${inZone ? 'text-pavilion-800' : 'text-slate-400'}">${pos}</td>
-            <td class="py-3 px-2">
-              <div class="flex items-center gap-2 min-w-0">
-                <div class="min-w-0">
-                  <div class="flex items-center gap-1.5">
-                    <span class="font-bold text-slate-900 truncate">${escapeHtml(s.name)}</span>
-                    ${s.team ? `<span class="px-1.5 py-0.5 rounded bg-chalk-100 text-slate-600 text-[10px] font-extrabold uppercase shrink-0">${escapeHtml(s.team)}</span>` : ''}
-                    ${qualBadge}
-                  </div>
+            <td class="py-2.5 sm:py-3 pl-2.5 sm:pl-4 pr-1 sm:pr-2 font-scoreboard text-base sm:text-lg font-extrabold ${inZone ? 'text-pavilion-800' : 'text-slate-400'}">${pos}</td>
+            <td class="py-2.5 sm:py-3 px-1.5 sm:px-2 min-w-0">
+              <div class="flex flex-col justify-center min-w-0">
+                <div class="flex items-center gap-1 sm:gap-1.5 min-w-0">
+                  <span class="font-bold text-slate-900 text-xs sm:text-sm truncate">${escapeHtml(s.name)}</span>
+                  ${s.team ? `<span class="hidden sm:inline-block px-1.5 py-0.5 rounded bg-chalk-100 text-slate-600 text-[10px] font-extrabold uppercase shrink-0">${escapeHtml(s.team)}</span>` : ''}
+                  ${qualBadge}
                 </div>
+                ${(s.team || mobileFormHtml) ? `
+                  <div class="flex sm:hidden items-center gap-1.5 mt-0.5">
+                    ${s.team ? `<span class="px-1 py-0.5 rounded bg-chalk-100 text-slate-600 text-[9px] font-extrabold uppercase leading-none shrink-0">${escapeHtml(s.team)}</span>` : ''}
+                    ${mobileFormHtml ? `<div class="flex items-center gap-0.5">${mobileFormHtml}</div>` : ''}
+                  </div>
+                ` : ''}
               </div>
             </td>
-            <td class="py-3 px-2 text-center font-semibold text-slate-700">${s.played}</td>
-            <td class="py-3 px-2 text-center font-semibold text-pavilion-700">${s.won}</td>
-            <td class="py-3 px-2 text-center font-semibold text-leather-600">${s.lost}</td>
-            <td class="py-3 px-2 text-center font-semibold text-slate-500">${s.tied + s.nr}</td>
-            <td class="py-3 px-2 text-center font-scoreboard text-xl font-extrabold text-pavilion-900">${s.pts}</td>
-            <td class="py-3 px-2 text-right font-mono text-xs font-extrabold ${nrrClass}">${formatNRR(s.nrr)}</td>
-            <td class="py-3 pl-2 pr-4">
-              <div class="flex items-center justify-end gap-1">${formHtml}</div>
+            <td class="py-2.5 sm:py-3 px-1 sm:px-2 text-center text-xs sm:text-sm font-semibold text-slate-700 tabular-nums">${s.played}</td>
+            <td class="py-2.5 sm:py-3 px-1 sm:px-2 text-center text-xs sm:text-sm font-semibold text-pavilion-700 tabular-nums">${s.won}</td>
+            <td class="py-2.5 sm:py-3 px-1 sm:px-2 text-center text-xs sm:text-sm font-semibold text-leather-600 tabular-nums">${s.lost}</td>
+            <td class="hidden sm:table-cell py-3 px-2 text-center font-semibold text-slate-500 tabular-nums">${s.tied + s.nr}</td>
+            <td class="py-2.5 sm:py-3 px-1 sm:px-2 text-center font-scoreboard text-lg sm:text-xl font-extrabold text-pavilion-900 tabular-nums">${s.pts}</td>
+            <td class="py-2.5 sm:py-3 pl-1 pr-2.5 sm:px-2 text-right font-mono text-[11px] sm:text-xs font-extrabold whitespace-nowrap tabular-nums ${nrrClass}">${formatNRR(s.nrr)}</td>
+            <td class="hidden sm:table-cell py-3 pl-2 pr-4">
+              <div class="flex items-center justify-end gap-1">${desktopFormHtml}</div>
             </td>
           </tr>
         `;
@@ -3756,7 +3796,7 @@
 
       if (filtered.length === 0) {
         list.innerHTML = `
-          <div class="md:col-span-2 rounded-2xl bg-white border border-chalk-200 p-10 text-center text-sm font-semibold text-slate-500">
+          <div class="md:col-span-2 rounded-2xl bg-white/95 backdrop-blur-sm border border-chalk-200 p-10 text-center text-sm font-semibold text-slate-500 shadow-md">
             No ${escapeHtml(filter)} fixtures to display.
           </div>
         `;
@@ -3788,43 +3828,43 @@
 
       const statusBadge = m.completed
         ? (m.noResult
-          ? '<span class="px-2 py-0.5 rounded-full bg-slate-100 text-slate-600 text-[10px] font-extrabold uppercase">No Result</span>'
-          : '<span class="px-2 py-0.5 rounded-full bg-pavilion-100 text-pavilion-800 text-[10px] font-extrabold uppercase">Completed</span>')
-        : '<span class="px-2 py-0.5 rounded-full bg-brass-100 text-brass-700 text-[10px] font-extrabold uppercase">Upcoming</span>';
+          ? '<span class="px-2 py-0.5 rounded-full bg-slate-100 text-slate-600 text-[10px] font-extrabold uppercase shrink-0">No Result</span>'
+          : '<span class="px-2 py-0.5 rounded-full bg-pavilion-100 text-pavilion-800 text-[10px] font-extrabold uppercase shrink-0">Completed</span>')
+        : '<span class="px-2 py-0.5 rounded-full bg-brass-100 text-brass-700 text-[10px] font-extrabold uppercase shrink-0">Upcoming</span>';
 
       const t1Won = m.completed && !m.noResult && m.winnerId === m.t1Id;
       const t2Won = m.completed && !m.noResult && m.winnerId === m.t2Id;
 
       return `
-        <article class="rounded-2xl bg-white border border-chalk-200 p-4 shadow-sm hover:border-pavilion-600/35 transition flex flex-col justify-between gap-3">
+        <article class="rounded-2xl bg-white border border-chalk-200 p-4 shadow-md hover:border-pavilion-600/35 transition flex flex-col justify-between gap-3">
           <div class="flex items-center justify-between gap-2 pb-2.5 border-b border-chalk-100">
             <div class="flex items-center gap-2 min-w-0">
               ${CRICKET_BALL_SVG}
               <span class="font-scoreboard text-lg font-extrabold uppercase tracking-wide text-pavilion-900 truncate">${escapeHtml(m.label)}</span>
-              <span class="text-[11px] font-bold text-slate-400">&bull; ${state.overs} Ov</span>
+              <span class="text-[11px] font-bold text-slate-400 shrink-0">&bull; ${state.overs} Ov</span>
             </div>
             ${statusBadge}
           </div>
 
           <div class="space-y-2.5">
-            <div class="flex items-center justify-between gap-3">
-              <div class="flex items-center gap-2 min-w-0">
+            <div class="flex items-center justify-between gap-2">
+              <div class="flex items-center gap-1.5 min-w-0">
                 <span class="text-sm font-bold truncate ${t1Won ? 'text-pavilion-800' : 'text-slate-900'}">${escapeHtml(p1 ? p1.name : 'TBD')}</span>
-                ${p1 && p1.team ? `<span class="px-1.5 py-0.5 rounded bg-chalk-100 text-slate-600 text-[10px] font-extrabold uppercase">${escapeHtml(p1.team)}</span>` : ''}
-                ${t1Won ? '<i class="fa-solid fa-trophy text-brass-500 text-xs"></i>' : ''}
+                ${p1 && p1.team ? `<span class="px-1.5 py-0.5 rounded bg-chalk-100 text-slate-600 text-[10px] font-extrabold uppercase shrink-0">${escapeHtml(p1.team)}</span>` : ''}
+                ${t1Won ? '<i class="fa-solid fa-trophy text-brass-500 text-xs shrink-0"></i>' : ''}
               </div>
-              <span class="font-scoreboard text-lg font-extrabold shrink-0 ${t1Won ? 'text-pavilion-800' : 'text-slate-700'}">
+              <span class="font-scoreboard text-lg font-extrabold shrink-0 whitespace-nowrap ${t1Won ? 'text-pavilion-800' : 'text-slate-700'}">
                 ${m.completed && !m.noResult && m.t1 ? `${m.t1.runs}/${m.t1.wickets} <span class="font-sans text-[11px] font-semibold text-slate-400">(${m.t1.overs})</span>` : '—'}
               </span>
             </div>
 
-            <div class="flex items-center justify-between gap-3">
-              <div class="flex items-center gap-2 min-w-0">
+            <div class="flex items-center justify-between gap-2">
+              <div class="flex items-center gap-1.5 min-w-0">
                 <span class="text-sm font-bold truncate ${t2Won ? 'text-pavilion-800' : 'text-slate-900'}">${escapeHtml(p2 ? p2.name : 'TBD')}</span>
-                ${p2 && p2.team ? `<span class="px-1.5 py-0.5 rounded bg-chalk-100 text-slate-600 text-[10px] font-extrabold uppercase">${escapeHtml(p2.team)}</span>` : ''}
-                ${t2Won ? '<i class="fa-solid fa-trophy text-brass-500 text-xs"></i>' : ''}
+                ${p2 && p2.team ? `<span class="px-1.5 py-0.5 rounded bg-chalk-100 text-slate-600 text-[10px] font-extrabold uppercase shrink-0">${escapeHtml(p2.team)}</span>` : ''}
+                ${t2Won ? '<i class="fa-solid fa-trophy text-brass-500 text-xs shrink-0"></i>' : ''}
               </div>
-              <span class="font-scoreboard text-lg font-extrabold shrink-0 ${t2Won ? 'text-pavilion-800' : 'text-slate-700'}">
+              <span class="font-scoreboard text-lg font-extrabold shrink-0 whitespace-nowrap ${t2Won ? 'text-pavilion-800' : 'text-slate-700'}">
                 ${m.completed && !m.noResult && m.t2 ? `${m.t2.runs}/${m.t2.wickets} <span class="font-sans text-[11px] font-semibold text-slate-400">(${m.t2.overs})</span>` : '—'}
               </span>
             </div>
@@ -3861,62 +3901,62 @@
       if (m.isBye) {
         const advPlayer = getPlayerById(m.winnerId);
         return `
-          <article class="rounded-2xl bg-chalk-50 border border-dashed border-chalk-200 p-4 space-y-2">
+          <article class="rounded-2xl bg-white/95 backdrop-blur-sm border border-dashed border-chalk-200 p-4 space-y-2 shadow-sm">
             <div class="flex items-center justify-between gap-2">
               <span class="font-scoreboard text-base font-extrabold uppercase tracking-wide text-slate-500">${escapeHtml(m.label)}</span>
               <span class="px-2 py-0.5 rounded-full bg-pavilion-100 text-pavilion-800 text-[10px] font-extrabold uppercase">BYE</span>
             </div>
-            <div class="flex items-center justify-between text-sm font-bold text-slate-800">
+            <div class="flex items-center justify-between text-sm font-bold text-slate-800 gap-2">
               <span class="truncate">${escapeHtml(advPlayer ? formatPlayerShort(advPlayer) : 'TBD')}</span>
-              <span class="text-[11px] font-extrabold text-pavilion-700">Auto-Advance</span>
+              <span class="text-[11px] font-extrabold text-pavilion-700 shrink-0">Auto-Advance</span>
             </div>
           </article>
         `;
       }
 
       const borderClass = highlight
-        ? 'border-2 border-brass-400 bg-gradient-to-b from-brass-50/60 to-white shadow-md'
-        : 'border border-chalk-200 bg-white shadow-sm';
+        ? 'border-2 border-brass-400 bg-gradient-to-b from-brass-50/95 to-white shadow-lg'
+        : 'border border-chalk-200 bg-white shadow-md';
 
       return `
         <article class="rounded-2xl p-4 flex flex-col justify-between gap-3 ${borderClass}">
           <div class="flex items-center justify-between gap-2 pb-2 border-b ${highlight ? 'border-brass-400/30' : 'border-chalk-100'}">
             <div class="flex items-center gap-2 min-w-0">
-              ${highlight ? '<i class="fa-solid fa-crown text-brass-500 text-sm"></i>' : CRICKET_STUMPS_SVG}
+              ${highlight ? '<i class="fa-solid fa-crown text-brass-500 text-sm shrink-0"></i>' : CRICKET_STUMPS_SVG}
               <span class="font-scoreboard text-xl font-extrabold uppercase tracking-wide ${highlight ? 'text-brass-700' : 'text-pavilion-900'} truncate">
                 ${escapeHtml(m.label)}
               </span>
             </div>
             ${m.completed
-              ? '<span class="px-2 py-0.5 rounded-full bg-pavilion-100 text-pavilion-800 text-[10px] font-extrabold uppercase">Completed</span>'
+              ? '<span class="px-2 py-0.5 rounded-full bg-pavilion-100 text-pavilion-800 text-[10px] font-extrabold uppercase shrink-0">Completed</span>'
               : (ready
-                ? '<span class="px-2 py-0.5 rounded-full bg-brass-100 text-brass-700 text-[10px] font-extrabold uppercase">Ready</span>'
-                : '<span class="px-2 py-0.5 rounded-full bg-slate-100 text-slate-500 text-[10px] font-extrabold uppercase">TBD</span>')}
+                ? '<span class="px-2 py-0.5 rounded-full bg-brass-100 text-brass-700 text-[10px] font-extrabold uppercase shrink-0">Ready</span>'
+                : '<span class="px-2 py-0.5 rounded-full bg-slate-100 text-slate-500 text-[10px] font-extrabold uppercase shrink-0">TBD</span>')}
           </div>
 
           <div class="space-y-2.5">
             <div class="flex items-center justify-between gap-2">
-              <div class="flex items-center gap-2 min-w-0">
+              <div class="flex items-center gap-1.5 sm:gap-2 min-w-0">
                 ${m.t1Seed ? `<span class="px-1.5 py-0.5 rounded bg-pavilion-900 text-white text-[10px] font-extrabold shrink-0">${escapeHtml(m.t1Seed)}</span>` : ''}
                 <span class="text-sm font-bold truncate ${p1 ? (t1Won ? 'text-pavilion-800' : 'text-slate-900') : 'text-slate-400 italic'}">
                   ${escapeHtml(p1 ? formatPlayerShort(p1) : 'TBD')}
                 </span>
                 ${t1Won ? '<i class="fa-solid fa-trophy text-brass-500 text-xs shrink-0"></i>' : ''}
               </div>
-              <span class="font-scoreboard text-lg font-extrabold shrink-0 ${t1Won ? 'text-pavilion-800' : 'text-slate-700'}">
+              <span class="font-scoreboard text-lg font-extrabold shrink-0 whitespace-nowrap ${t1Won ? 'text-pavilion-800' : 'text-slate-700'}">
                 ${m.completed && m.t1 ? `${m.t1.runs}/${m.t1.wickets} <span class="font-sans text-[11px] font-semibold text-slate-400">(${m.t1.overs})</span>` : '—'}
               </span>
             </div>
 
             <div class="flex items-center justify-between gap-2">
-              <div class="flex items-center gap-2 min-w-0">
+              <div class="flex items-center gap-1.5 sm:gap-2 min-w-0">
                 ${m.t2Seed ? `<span class="px-1.5 py-0.5 rounded bg-pavilion-900 text-white text-[10px] font-extrabold shrink-0">${escapeHtml(m.t2Seed)}</span>` : ''}
                 <span class="text-sm font-bold truncate ${p2 ? (t2Won ? 'text-pavilion-800' : 'text-slate-900') : 'text-slate-400 italic'}">
                   ${escapeHtml(p2 ? formatPlayerShort(p2) : 'TBD')}
                 </span>
                 ${t2Won ? '<i class="fa-solid fa-trophy text-brass-500 text-xs shrink-0"></i>' : ''}
               </div>
-              <span class="font-scoreboard text-lg font-extrabold shrink-0 ${t2Won ? 'text-pavilion-800' : 'text-slate-700'}">
+              <span class="font-scoreboard text-lg font-extrabold shrink-0 whitespace-nowrap ${t2Won ? 'text-pavilion-800' : 'text-slate-700'}">
                 ${m.completed && m.t2 ? `${m.t2.runs}/${m.t2.wickets} <span class="font-sans text-[11px] font-semibold text-slate-400">(${m.t2.overs})</span>` : '—'}
               </span>
             </div>
@@ -3975,9 +4015,9 @@
 
           roundsHtml.push(`
             <div class="space-y-3">
-              <div class="flex items-center gap-2 px-1">
+              <div class="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-white/90 backdrop-blur-sm border border-chalk-200 shadow-sm">
                 <span class="w-2.5 h-2.5 rounded-full ${rms.length === 1 ? 'bg-brass-500' : 'bg-pavilion-700'}"></span>
-                <h4 class="font-scoreboard text-lg font-extrabold uppercase tracking-wider text-pavilion-900">${heading}</h4>
+                <h4 class="font-scoreboard text-lg font-extrabold uppercase tracking-wider text-pavilion-900 leading-none">${heading}</h4>
               </div>
               <div class="grid grid-cols-1 ${rms.length > 1 ? 'md:grid-cols-2' : 'max-w-lg'} gap-4">
                 ${rms.map(m => renderKnockoutCard(m, m.koSlot === 'FINAL')).join('')}
@@ -4089,7 +4129,7 @@
 
       container.innerHTML = `
         <!-- Highest Score Card -->
-        <div class="rounded-2xl bg-white border border-chalk-200 p-6 shadow-sm flex flex-col justify-between gap-4 relative overflow-hidden">
+        <div class="rounded-2xl bg-white border border-chalk-200 p-5 sm:p-6 shadow-md flex flex-col justify-between gap-4 relative overflow-hidden">
           <div class="flex items-start justify-between gap-3">
             <div>
               <span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-brass-100 text-brass-700 text-[11px] font-extrabold uppercase tracking-wider">
@@ -4113,7 +4153,7 @@
         </div>
 
         <!-- Total Tournament Runs Card -->
-        <div class="rounded-2xl bg-white border border-chalk-200 p-6 shadow-sm flex flex-col justify-between gap-4 relative overflow-hidden">
+        <div class="rounded-2xl bg-white border border-chalk-200 p-5 sm:p-6 shadow-md flex flex-col justify-between gap-4 relative overflow-hidden">
           <div class="flex items-start justify-between gap-3">
             <div>
               <span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-pavilion-100 text-pavilion-800 text-[11px] font-extrabold uppercase tracking-wider">
