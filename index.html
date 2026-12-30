@@ -351,14 +351,14 @@
 
     <!-- ==================== SETUP VIEW ==================== -->
     <section id="setup-view" class="fade-in max-w-2xl mx-auto space-y-5 sm:space-y-6 hidden">
-      <!-- Back to Hub link -->
-      <div id="setup-back-wrap" class="hidden">
+      <!-- Back to Hub button (always visible at top left of Setup) -->
+      <div id="setup-back-wrap" class="flex items-center justify-start">
         <button
           type="button"
           onclick="goToHub()"
-          class="inline-flex items-center gap-2 text-xs font-bold text-pavilion-900 hover:text-pavilion-950 bg-white/90 backdrop-blur-sm px-3 py-1.5 rounded-lg border border-chalk-200 shadow-sm transition"
+          class="inline-flex items-center gap-2 text-xs sm:text-sm font-bold text-pavilion-900 hover:text-pavilion-950 bg-white/95 hover:bg-white backdrop-blur-sm px-3.5 py-2 rounded-xl border border-chalk-200 shadow-md transition active:scale-95"
         >
-          <i class="fa-solid fa-arrow-left"></i> Back to Tournament Hub
+          <i class="fa-solid fa-arrow-left text-pavilion-700"></i> Back to Tournament Hub
         </button>
       </div>
 
@@ -1536,7 +1536,267 @@
     let localUiPrefs = {};
     let activeRoomCode = '';
     let pendingOpenTournamentId = null;
-// ... existing code ... -->
+    let syncStatus = 'connecting'; // 'connecting' | 'connected' | 'unconfigured' | 'error'
+    let syncErrorMsg = '';
+    let myDeviceId = '';
+    let initialSnapshotLoaded = false;
+
+    let setupPlayers = [];
+    let setupOvers = 5;
+    let setupKnockoutFormat = 'semis';
+    let currentShareScope = 'all';
+    let pendingDeleteId = null;
+
+    // Live Demo Sandbox state (never persists until user clicks "Save to Hub")
+    let isDemoMode = false;
+    let demoPanelCollapsed = false;
+    let demoReturnView = 'hub';
+    let demoReturnTournamentId = null;
+    let demoPlayersList = [];
+    let demoLeagueCache = {};
+    let demoDirectCache = {};
+
+    let demoConfig = {
+      name: 'RC24 Demo League 1',
+      players: 6,
+      playedMatches: 12,
+      overs: 5,
+      knockoutFormat: 'semis'
+    };
+
+    const DEMO_PLAYER_POOL = [
+      { name: 'Aarav', team: 'CSK' },
+      { name: 'Rohan', team: 'MI' },
+      { name: 'Vikram', team: 'RCB' },
+      { name: 'Kabir', team: 'IND' },
+      { name: 'Siddharth', team: 'AUS' },
+      { name: 'Dev', team: 'ENG' },
+      { name: 'Arjun', team: 'KKR' },
+      { name: 'Ishaan', team: 'SRH' },
+      { name: 'Pranav', team: 'GT' },
+      { name: 'Nikhil', team: 'RR' }
+    ];
+
+    const KO_FORMAT_INFO = {
+      semis: {
+        title: 'Semi finals',
+        desc: 'Top 4 qualify from the league stage. Semi Final 1 (1 vs 4) and Semi Final 2 (2 vs 3), with the winners meeting in the Grand Final.'
+      },
+      ipl: {
+        title: 'Playoffs',
+        desc: 'Top 4 qualify from the league stage. Q1 (1 vs 2) sends winner to Final and loser to Q2. Eliminator (3 vs 4) sends winner to Q2 to play for the final spot.'
+      },
+      top2: {
+        title: '1 & 2 Final',
+        desc: 'Plays a full round-robin league stage with no semi-finals. The top 2 teams on the Points Table advance straight to the Grand Final.'
+      },
+      direct: {
+        title: 'Direct Knockouts',
+        desc: 'No league stage. Straight into a single-elimination bracket with automatic BYEs if needed, advancing winners round by round to the Grand Final.'
+      }
+    };
+
+    let activeKoInfoBtn = null;
+
+    // Reusable Cricket SVG Icons for JS templates
+    const CRICKET_BALL_SVG = `
+      <svg class="w-4 h-4 shrink-0" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+        <circle cx="12" cy="12" r="9" fill="#dc2626" stroke="#991b1b" stroke-width="1.2"/>
+        <path d="M6.8 7.6C9.6 10.4 13.4 13.8 17.2 16.4" stroke="#fef3c7" stroke-width="1.5" stroke-dasharray="2.1 1.6" stroke-linecap="round"/>
+      </svg>`;
+
+    const CRICKET_STUMPS_SVG = `
+      <svg class="w-4 h-4 text-leather-600 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true">
+        <path d="M7 5v15M12 5v15M17 5v15M6 5h12"/>
+      </svg>`;
+
+    // Initialize application once the DOM and resources are ready
+    window.onload = function () {
+      readInitialUrlParams();
+      updateSyncStatusUI();
+      renderApp();
+      if (appStore.currentView === 'setup') {
+        selectSetupOvers(setupOvers);
+        selectSetupKnockoutFormat(setupKnockoutFormat);
+      }
+      initCloudSync();
+
+      // Close custom header switcher dropdown & info popover when clicking outside
+      document.addEventListener('click', function (e) {
+        const wrap = document.getElementById('header-switcher-wrap');
+        if (wrap && !wrap.contains(e.target)) {
+          closeSwitcherMenu();
+        }
+        const koPop = document.getElementById('ko-info-popover');
+        if (koPop && !koPop.classList.contains('hidden')) {
+          if (!koPop.contains(e.target) && !e.target.closest('[data-ko-info]')) {
+            closeKoInfoPopover();
+          }
+        }
+      });
+
+      // Allow closing open modals and popovers with Escape key
+      document.addEventListener('keydown', function (e) {
+        if (e.key === 'Escape') {
+          closeSwitcherMenu();
+          closeKoInfoPopover();
+          closeScoreModal();
+          closeShareModal();
+          closeDeleteModal();
+          closeSyncModal();
+        }
+      });
+
+      // Keep confetti canvas fitted and reposition open info popover on resize/scroll
+      window.addEventListener('resize', () => {
+        resizeConfettiCanvas();
+        if (activeKoInfoBtn) positionKoInfoPopover(activeKoInfoBtn);
+      });
+      window.addEventListener('scroll', () => {
+        if (!activeKoInfoBtn) return;
+        const rect = activeKoInfoBtn.getBoundingClientRect();
+        if (rect.bottom < 0 || rect.top > window.innerHeight) {
+          closeKoInfoPopover();
+        } else {
+          positionKoInfoPopover(activeKoInfoBtn);
+        }
+      }, true);
+      resizeConfettiCanvas();
+    };
+
+    // ==================== UTILITY HELPERS ====================
+    function generateId(prefix) {
+      return `${prefix}_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 7)}`;
+    }
+
+    function escapeHtml(value) {
+      return String(value ?? '')
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#39;');
+    }
+
+    function stripHashNumbers(text) {
+      return String(text ?? '').replace(/#(?=\d)/g, '');
+    }
+
+    function knockoutFormatLabel(format) {
+      switch (format) {
+        case 'ipl': return 'Playoffs';
+        case 'top2': return '1 & 2 Final';
+        case 'direct': return 'Direct Knockouts';
+        case 'semis':
+        default: return 'Semi finals';
+      }
+    }
+
+    function isDirectKnockoutTournament(t) {
+      return Boolean(t && t.knockoutFormat === 'direct');
+    }
+
+    function getQualifyCount(t) {
+      return t && t.knockoutFormat === 'top2' ? 2 : 4;
+    }
+
+    function getMinPlayersForFormat(format) {
+      return format === 'top2' || format === 'direct' ? 2 : 4;
+    }
+
+    function getPlayerById(id) {
+      if (!state || !id) return null;
+      return state.players.find(p => p.id === id) || null;
+    }
+
+    function formatPlayerShort(player) {
+      if (!player) return 'TBD';
+      return player.team ? `${player.name} (${player.team})` : player.name;
+    }
+
+    function formatBallsAsOvers(balls) {
+      const safe = Math.max(0, Math.round(balls));
+      const whole = Math.floor(safe / 6);
+      const rem = safe % 6;
+      return `${whole}.${rem}`;
+    }
+
+    function validateOversInput(rawStr, maxOvers) {
+      const trimmed = String(rawStr ?? '').trim();
+      if (!trimmed) {
+        return { valid: true, balls: maxOvers * 6, formatted: `${maxOvers}.0` };
+      }
+      const match = /^(\d+)(?:\.(\d))?$/.exec(trimmed);
+      if (!match) {
+        return { valid: false, error: `Enter valid overs (e.g., ${maxOvers}.0 or ${Math.max(0, maxOvers - 1)}.4).` };
+      }
+      const whole = parseInt(match[1], 10);
+      const dec = match[2] !== undefined ? parseInt(match[2], 10) : 0;
+      if (dec > 5) {
+        return { valid: false, error: 'Balls digit after the decimal must be between 0 and 5.' };
+      }
+      const totalBalls = whole * 6 + dec;
+      const maxBalls = maxOvers * 6;
+      if (totalBalls < 0 || totalBalls > maxBalls) {
+        return { valid: false, error: `Overs must be between 0.0 and ${maxOvers}.0.` };
+      }
+      return { valid: true, balls: totalBalls, formatted: `${whole}.${dec}` };
+    }
+
+    function formatNRR(nrr) {
+      const val = Number.isFinite(nrr) ? nrr : 0;
+      const rounded = Math.abs(val) < 0.0005 ? 0 : val;
+      return `${rounded >= 0 ? '+' : ''}${rounded.toFixed(3)}`;
+    }
+
+    function showToast(message, type = 'success') {
+      const container = document.getElementById('toast-container');
+      if (!container) return;
+
+      const styles = {
+        success: 'bg-pavilion-900 border-emerald-500/60 text-white',
+        error: 'bg-leather-700 border-leather-500 text-white',
+        info: 'bg-slate-900 border-brass-400/60 text-white'
+      };
+      const icons = {
+        success: 'fa-circle-check text-emerald-400',
+        error: 'fa-circle-exclamation text-rose-200',
+        info: 'fa-circle-info text-brass-400'
+      };
+
+      const el = document.createElement('div');
+      el.className = `pointer-events-auto flex items-center gap-2.5 px-4 py-3 rounded-xl border shadow-xl text-xs sm:text-sm font-semibold fade-in ${styles[type] || styles.success}`;
+      el.innerHTML = `<i class="fa-solid ${icons[type] || icons.success}"></i><span>${escapeHtml(message)}</span>`;
+      container.appendChild(el);
+
+      setTimeout(() => {
+        el.style.opacity = '0';
+        el.style.transition = 'opacity 0.25s ease';
+        setTimeout(() => el.remove(), 260);
+      }, 2800);
+    }
+
+    function copyTextSafe(text, successMsg) {
+      try {
+        const ta = document.createElement('textarea');
+        ta.value = String(text ?? '');
+        ta.setAttribute('readonly', '');
+        ta.style.position = 'fixed';
+        ta.style.left = '-9999px';
+        document.body.appendChild(ta);
+        ta.select();
+        const ok = document.execCommand('copy');
+        document.body.removeChild(ta);
+        if (ok) {
+          showToast(successMsg);
+        } else {
+          showToast('Select and copy the text manually.', 'info');
+        }
+      } catch (err) {
+        showToast('Could not copy automatically.', 'error');
+      }
+    }
+
     // ==================== ROOM CODE & MULTI-DEVICE SYNC ====================
     function sanitizeRoomCode(raw) {
       return String(raw ?? '').toUpperCase().replace(/[^A-Z0-9-]/g, '').slice(0, 16);
@@ -2136,7 +2396,8 @@
       if (appStore.currentView === 'setup' && !isDemoMode) {
         if (setupView) setupView.classList.remove('hidden');
         if (headerActions) headerActions.classList.add('hidden');
-        if (setupBackWrap) setupBackWrap.classList.toggle('hidden', appStore.tournaments.length === 0);
+        // Always show the top-left Back button on the Create Tournament view
+        if (setupBackWrap) setupBackWrap.classList.remove('hidden');
         if (headerTitle) headerTitle.textContent = 'RC24 Arena';
         if (headerSubtitle) headerSubtitle.innerHTML = '<span>Create New Tournament</span>';
         renderSetupPlayers();
