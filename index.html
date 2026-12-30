@@ -279,7 +279,7 @@
               onclick="closeSwitcherMenu(); goToHub();"
               class="flex items-center justify-center gap-1.5 py-2 px-2.5 rounded-xl bg-white hover:bg-chalk-100 text-slate-700 border border-chalk-200 text-xs font-bold transition"
             >
-              <i class="fa-solid fa-table-cells-large text-[11px] text-pavilion-700"></i> All Hub
+              <i class="fa-solid fa-layer-group text-[11px] text-pavilion-700"></i> All Hub
             </button>
             <button
               type="button"
@@ -1252,7 +1252,6 @@
     <div class="w-full max-w-md rounded-2xl bg-white border border-chalk-200 shadow-2xl overflow-hidden fade-in max-h-[92vh] flex flex-col">
       <div class="px-4 sm:px-5 py-3.5 sm:py-4 bg-pavilion-900 text-white flex items-center justify-between">
         <div>
-          <span class="text-[11px] font-bold uppercase tracking-wider text-emerald-300">Multi-Device Sync</span>
           <h3 class="font-scoreboard text-xl font-extrabold uppercase tracking-wide flex items-center gap-2">
             <i class="fa-solid fa-tower-broadcast text-brass-400"></i> Sync Room &amp; Sharing
           </h3>
@@ -1315,17 +1314,17 @@
           </p>
           <div class="grid grid-cols-2 gap-2 pt-1">
             <button
-              type="submit"
-              class="py-2.5 px-3 rounded-xl bg-pavilion-800 hover:bg-pavilion-900 text-white text-xs font-extrabold transition active:scale-95"
-            >
-              Switch / Join Room
-            </button>
-            <button
               type="button"
               onclick="copyInviteLink()"
               class="py-2.5 px-3 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-pavilion-950 text-xs font-extrabold transition active:scale-95 flex items-center justify-center gap-1.5"
             >
               <i class="fa-solid fa-link"></i> Copy Invite Link
+            </button>
+            <button
+              type="submit"
+              class="py-2.5 px-3 rounded-xl bg-pavilion-800 hover:bg-pavilion-900 text-white text-xs font-extrabold transition active:scale-95"
+            >
+              Join Room
             </button>
           </div>
         </form>
@@ -2029,6 +2028,7 @@
       const hLabel = document.getElementById('header-sync-label');
       const footerStatus = document.getElementById('footer-sync-status');
 
+      const mCard = document.getElementById('sync-modal-status-card');
       const mDot = document.getElementById('sync-modal-dot');
       const mTitle = document.getElementById('sync-modal-status-title');
       const mDesc = document.getElementById('sync-modal-status-desc');
@@ -2043,8 +2043,8 @@
           dot: 'bg-emerald-500',
           hText: `Live • ${activeRoomCode}`,
           footer: `Live sync active • Room ${activeRoomCode}`,
-          mTitle: 'Connected — Real-Time Sync On',
-          mDesc: `Synced to Room ${activeRoomCode}. Updates appear automatically on all devices.`
+          mTitle: 'Connected',
+          mDesc: ''
         },
         connecting: {
           dot: 'bg-amber-400 animate-pulse',
@@ -2075,9 +2075,16 @@
       if (hLabel) hLabel.textContent = meta.hText;
       if (footerStatus) footerStatus.textContent = meta.footer;
 
-      if (mDot) mDot.className = `w-2.5 h-2.5 rounded-full mt-1 shrink-0 ${meta.dot}`;
+      const hasDesc = Boolean(meta.mDesc);
+      if (mCard) {
+        mCard.className = `p-3.5 rounded-xl bg-chalk-50 border border-chalk-200 flex ${hasDesc ? 'items-start' : 'items-center'} gap-3`;
+      }
+      if (mDot) mDot.className = `w-2.5 h-2.5 rounded-full ${hasDesc ? 'mt-1 ' : ''}shrink-0 ${meta.dot}`;
       if (mTitle) mTitle.textContent = meta.mTitle;
-      if (mDesc) mDesc.textContent = meta.mDesc;
+      if (mDesc) {
+        mDesc.textContent = meta.mDesc;
+        mDesc.classList.toggle('hidden', !hasDesc);
+      }
       if (mRetry) mRetry.classList.toggle('hidden', syncStatus !== 'error');
       if (cfgNotice) cfgNotice.classList.toggle('hidden', syncStatus !== 'unconfigured');
     }
@@ -2249,7 +2256,7 @@
         } else if (appStore.currentView === 'tournament' && state) {
           label.textContent = state.name;
         } else {
-          label.textContent = `Tournaments (${appStore.tournaments.length})`;
+          label.textContent = 'Tournaments';
         }
       }
 
