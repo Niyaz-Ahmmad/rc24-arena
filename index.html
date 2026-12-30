@@ -114,6 +114,24 @@
       display: none;
     }
 
+    /* Sleek thin horizontal scrollbar for the mobile Points Table */
+    .table-scroll {
+      overflow-x: auto;
+      -webkit-overflow-scrolling: touch;
+      scrollbar-width: thin;
+      scrollbar-color: #b7c6b3 #f1f5f0;
+    }
+    .table-scroll::-webkit-scrollbar {
+      height: 5px;
+    }
+    .table-scroll::-webkit-scrollbar-track {
+      background: #f1f5f0;
+    }
+    .table-scroll::-webkit-scrollbar-thumb {
+      background: #b7c6b3;
+      border-radius: 9999px;
+    }
+
     /* Custom clean scrollbar for desktop overflow panels */
     ::-webkit-scrollbar {
       width: 7px;
@@ -324,40 +342,6 @@
               Demo
             </button>
           </div>
-        </div>
-      </div>
-
-      <!-- Live Sync & Room Bar -->
-      <div id="hub-sync-bar" class="rounded-2xl bg-white/95 backdrop-blur-sm border border-chalk-200 px-3.5 sm:px-4 py-3 shadow-md flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-        <div class="flex items-center gap-2.5 min-w-0">
-          <span id="hub-sync-dot" class="w-2.5 h-2.5 rounded-full bg-amber-400 animate-pulse shrink-0"></span>
-          <div class="min-w-0">
-            <div class="flex flex-wrap items-center gap-2">
-              <span id="hub-sync-text" class="text-xs font-extrabold text-slate-900">Connecting to live sync...</span>
-              <span class="px-2 py-0.5 rounded-md bg-pavilion-50 border border-pavilion-600/20 text-pavilion-800 text-[10px] font-extrabold uppercase tracking-wider">
-                Room: <span id="hub-room-code">MAIN</span>
-              </span>
-            </div>
-            <p id="hub-sync-subtext" class="text-[11px] text-slate-500 font-medium truncate">
-              Devices in the same room update automatically in real time.
-            </p>
-          </div>
-        </div>
-        <div class="grid grid-cols-2 sm:flex items-center gap-2 shrink-0 w-full sm:w-auto">
-          <button
-            type="button"
-            onclick="copyInviteLink()"
-            class="inline-flex items-center justify-center gap-1.5 px-3 py-2 sm:py-1.5 rounded-xl bg-pavilion-50 hover:bg-pavilion-100 border border-pavilion-600/25 text-pavilion-900 text-xs font-bold transition active:scale-95 whitespace-nowrap"
-          >
-            <i class="fa-solid fa-link text-[11px]"></i> Copy Link
-          </button>
-          <button
-            type="button"
-            onclick="openSyncModal()"
-            class="inline-flex items-center justify-center gap-1.5 px-3 py-2 sm:py-1.5 rounded-xl bg-chalk-100 hover:bg-chalk-200 text-slate-700 text-xs font-bold transition active:scale-95 whitespace-nowrap"
-          >
-            <i class="fa-solid fa-sliders text-[11px]"></i> Room
-          </button>
         </div>
       </div>
 
@@ -944,19 +928,25 @@
             </button>
           </div>
 
-          <div class="overflow-x-auto no-scrollbar">
-            <table class="w-full text-left border-collapse">
+          <!-- Mobile swipe indicator -->
+          <div class="sm:hidden px-3.5 py-1.5 bg-chalk-50 border-b border-chalk-200 flex items-center justify-end gap-1.5 text-[10px] font-bold uppercase tracking-wider text-slate-500">
+            <span>Swipe for NRR &amp; Form</span>
+            <i class="fa-solid fa-arrow-right-long text-pavilion-700"></i>
+          </div>
+
+          <div class="table-scroll">
+            <table class="w-full min-w-[640px] sm:min-w-0 text-left border-collapse">
               <thead>
                 <tr class="bg-chalk-50 text-[10px] sm:text-[11px] uppercase tracking-wider text-slate-500 border-b border-chalk-200">
-                  <th class="py-2.5 sm:py-3 pl-2.5 sm:pl-4 pr-1 sm:pr-2 font-bold w-8 sm:w-10">Pos</th>
-                  <th class="py-2.5 sm:py-3 px-1.5 sm:px-2 font-bold"><span class="sm:hidden">Team</span><span class="hidden sm:inline">Player / Team</span></th>
-                  <th class="py-2.5 sm:py-3 px-1 sm:px-2 font-bold text-center w-6 sm:w-auto">M</th>
-                  <th class="py-2.5 sm:py-3 px-1 sm:px-2 font-bold text-center w-6 sm:w-auto">W</th>
-                  <th class="py-2.5 sm:py-3 px-1 sm:px-2 font-bold text-center w-6 sm:w-auto">L</th>
-                  <th class="hidden sm:table-cell py-3 px-2 font-bold text-center">T/NR</th>
-                  <th class="py-2.5 sm:py-3 px-1 sm:px-2 font-bold text-center text-pavilion-900 w-7 sm:w-auto">Pts</th>
-                  <th class="py-2.5 sm:py-3 pl-1 pr-2.5 sm:px-2 font-bold text-right whitespace-nowrap">NRR</th>
-                  <th class="hidden sm:table-cell py-3 pl-2 pr-4 font-bold text-right">Form</th>
+                  <th class="sticky left-0 z-20 bg-chalk-50 py-2.5 sm:py-3 px-1 w-[40px] min-w-[40px] max-w-[40px] text-center font-bold">Pos</th>
+                  <th class="sticky left-[40px] z-20 bg-chalk-50 py-2.5 sm:py-3 px-2 min-w-[132px] max-w-[172px] sm:max-w-none border-r border-chalk-200/90 sm:border-r-0 font-bold whitespace-nowrap">Player / Team</th>
+                  <th class="py-2.5 sm:py-3 px-2 font-bold text-center whitespace-nowrap">M</th>
+                  <th class="py-2.5 sm:py-3 px-2 font-bold text-center whitespace-nowrap">W</th>
+                  <th class="py-2.5 sm:py-3 px-2 font-bold text-center whitespace-nowrap">L</th>
+                  <th class="py-2.5 sm:py-3 px-2 font-bold text-center whitespace-nowrap">T/NR</th>
+                  <th class="py-2.5 sm:py-3 px-2 font-bold text-center text-pavilion-900 whitespace-nowrap">Pts</th>
+                  <th class="py-2.5 sm:py-3 px-2 font-bold text-right whitespace-nowrap">NRR</th>
+                  <th class="py-2.5 sm:py-3 pl-2 pr-3 sm:pr-4 font-bold text-right whitespace-nowrap">Form</th>
                 </tr>
               </thead>
               <tbody id="points-table-body" class="divide-y divide-chalk-100 text-xs sm:text-sm"></tbody>
@@ -2037,10 +2027,6 @@
     function updateSyncStatusUI() {
       const hDot = document.getElementById('header-sync-dot');
       const hLabel = document.getElementById('header-sync-label');
-      const hubDot = document.getElementById('hub-sync-dot');
-      const hubText = document.getElementById('hub-sync-text');
-      const hubSub = document.getElementById('hub-sync-subtext');
-      const hubRoom = document.getElementById('hub-room-code');
       const footerStatus = document.getElementById('footer-sync-status');
 
       const mDot = document.getElementById('sync-modal-dot');
@@ -2050,15 +2036,12 @@
       const cfgNotice = document.getElementById('sync-config-notice');
       const devIdEl = document.getElementById('sync-device-id');
 
-      if (hubRoom) hubRoom.textContent = activeRoomCode;
       if (devIdEl) devIdEl.textContent = myDeviceId || 'Not connected';
 
       const statusMeta = {
         connected: {
           dot: 'bg-emerald-500',
           hText: `Live • ${activeRoomCode}`,
-          hubTitle: 'Live Multi-Device Sync Active',
-          hubSub: 'Any score saved in this room updates every connected phone automatically.',
           footer: `Live sync active • Room ${activeRoomCode}`,
           mTitle: 'Connected — Real-Time Sync On',
           mDesc: `Synced to Room ${activeRoomCode}. Updates appear automatically on all devices.`
@@ -2066,8 +2049,6 @@
         connecting: {
           dot: 'bg-amber-400 animate-pulse',
           hText: 'Syncing...',
-          hubTitle: 'Connecting to live sync...',
-          hubSub: 'Loading tournaments for this room across devices.',
           footer: 'Connecting live multi-device sync...',
           mTitle: 'Connecting...',
           mDesc: 'Establishing a secure live connection so every score syncs across devices.'
@@ -2075,8 +2056,6 @@
         unconfigured: {
           dot: 'bg-brass-500',
           hText: 'Setup Sync',
-          hubTitle: 'Session Mode (Cloud Config Needed)',
-          hubSub: 'Paste your cloud config in index.html to enable live sync across friends.',
           footer: 'Session mode — connect cloud config for live sync',
           mTitle: 'Cloud Sync Not Configured Yet',
           mDesc: 'Add your web config in MANUAL_FIREBASE_CONFIG to sync tournaments across devices.'
@@ -2084,8 +2063,6 @@
         error: {
           dot: 'bg-leather-500',
           hText: 'Sync Issue',
-          hubTitle: 'Live Sync Unavailable',
-          hubSub: syncErrorMsg || 'Could not reach the cloud database. Tap Room to retry.',
           footer: 'Sync offline — tap Room in the header to retry',
           mTitle: 'Connection Issue',
           mDesc: syncErrorMsg || 'Could not sync right now. Check your internet or database rules.'
@@ -2096,9 +2073,6 @@
 
       if (hDot) hDot.className = `w-2 h-2 rounded-full shrink-0 ${meta.dot}`;
       if (hLabel) hLabel.textContent = meta.hText;
-      if (hubDot) hubDot.className = `w-2.5 h-2.5 rounded-full shrink-0 ${meta.dot}`;
-      if (hubText) hubText.textContent = meta.hubTitle;
-      if (hubSub) hubSub.textContent = meta.hubSub;
       if (footerStatus) footerStatus.textContent = meta.footer;
 
       if (mDot) mDot.className = `w-2.5 h-2.5 rounded-full mt-1 shrink-0 ${meta.dot}`;
@@ -3697,61 +3671,43 @@
         const pos = idx + 1;
         const inZone = pos <= qualCount;
         const nrrClass = s.nrr > 0.0005 ? 'text-pavilion-700' : (s.nrr < -0.0005 ? 'text-leather-600' : 'text-slate-500');
+        const stickyBg = inZone ? 'bg-[#f4f9f5]' : 'bg-white';
 
         const qualBadge = s.qualStatus === 'Q'
-          ? `<span class="px-1.5 py-0.5 rounded bg-pavilion-100 text-pavilion-800 border border-pavilion-600/30 text-[9px] sm:text-[10px] font-extrabold leading-none shrink-0" title="Mathematically Qualified">Q</span>`
+          ? `<span class="px-1.5 py-0.5 rounded bg-pavilion-100 text-pavilion-800 border border-pavilion-600/30 text-[10px] font-extrabold leading-none shrink-0" title="Mathematically Qualified">Q</span>`
           : (s.qualStatus === 'E'
-            ? `<span class="px-1.5 py-0.5 rounded bg-leather-50 text-leather-600 border border-leather-600/25 text-[9px] sm:text-[10px] font-extrabold leading-none shrink-0" title="Mathematically Eliminated">E</span>`
+            ? `<span class="px-1.5 py-0.5 rounded bg-leather-50 text-leather-600 border border-leather-600/25 text-[10px] font-extrabold leading-none shrink-0" title="Mathematically Eliminated">E</span>`
             : '');
 
-        const desktopFormHtml = s.form.length > 0
+        const formHtml = s.form.length > 0
           ? s.form.map(f => {
               const cls = f === 'W'
                 ? 'bg-emerald-600 text-white'
                 : f === 'L'
                   ? 'bg-leather-600 text-white'
                   : 'bg-brass-100 text-brass-700 border border-brass-400/40';
-              return `<span class="inline-flex items-center justify-center w-5 h-5 rounded-md text-[10px] font-extrabold ${cls}">${f}</span>`;
+              return `<span class="inline-flex items-center justify-center min-w-[20px] px-1 h-5 rounded-md text-[10px] font-extrabold leading-none shrink-0 ${cls}">${f}</span>`;
             }).join('')
           : `<span class="text-[11px] text-slate-300 font-semibold">—</span>`;
 
-        const mobileFormHtml = s.form.length > 0
-          ? s.form.slice(-4).map(f => {
-              const cls = f === 'W'
-                ? 'bg-emerald-600 text-white'
-                : f === 'L'
-                  ? 'bg-leather-600 text-white'
-                  : 'bg-brass-100 text-brass-700 border border-brass-400/40';
-              return `<span class="inline-flex items-center justify-center w-3.5 h-3.5 rounded text-[8px] font-extrabold leading-none ${cls}">${f === 'NR' ? 'N' : f}</span>`;
-            }).join('')
-          : '';
-
         return `
-          <tr class="hover:bg-chalk-50 transition ${inZone ? 'border-l-4 border-l-pavilion-600 bg-pavilion-50/25' : 'border-l-4 border-l-transparent'}">
-            <td class="py-2.5 sm:py-3 pl-2.5 sm:pl-4 pr-1 sm:pr-2 font-scoreboard text-base sm:text-lg font-extrabold ${inZone ? 'text-pavilion-800' : 'text-slate-400'}">${pos}</td>
-            <td class="py-2.5 sm:py-3 px-1.5 sm:px-2 min-w-0">
-              <div class="flex flex-col justify-center min-w-0">
-                <div class="flex items-center gap-1 sm:gap-1.5 min-w-0">
-                  <span class="font-bold text-slate-900 text-xs sm:text-sm truncate">${escapeHtml(s.name)}</span>
-                  ${s.team ? `<span class="hidden sm:inline-block px-1.5 py-0.5 rounded bg-chalk-100 text-slate-600 text-[10px] font-extrabold uppercase shrink-0">${escapeHtml(s.team)}</span>` : ''}
-                  ${qualBadge}
-                </div>
-                ${(s.team || mobileFormHtml) ? `
-                  <div class="flex sm:hidden items-center gap-1.5 mt-0.5">
-                    ${s.team ? `<span class="px-1 py-0.5 rounded bg-chalk-100 text-slate-600 text-[9px] font-extrabold uppercase leading-none shrink-0">${escapeHtml(s.team)}</span>` : ''}
-                    ${mobileFormHtml ? `<div class="flex items-center gap-0.5">${mobileFormHtml}</div>` : ''}
-                  </div>
-                ` : ''}
+          <tr class="group hover:bg-chalk-50 transition ${inZone ? 'bg-pavilion-50/25' : 'bg-white'}">
+            <td class="sticky left-0 z-10 ${stickyBg} group-hover:bg-chalk-50 transition border-l-4 ${inZone ? 'border-l-pavilion-600 text-pavilion-800' : 'border-l-transparent text-slate-400'} py-3 px-1 w-[40px] min-w-[40px] max-w-[40px] text-center font-scoreboard text-base sm:text-lg font-extrabold">${pos}</td>
+            <td class="sticky left-[40px] z-10 ${stickyBg} group-hover:bg-chalk-50 transition py-3 px-2 min-w-[132px] max-w-[172px] sm:max-w-none border-r border-chalk-200/90 sm:border-r-0">
+              <div class="flex items-center gap-1.5 min-w-0">
+                <span class="font-bold text-slate-900 text-xs sm:text-sm truncate">${escapeHtml(s.name)}</span>
+                ${s.team ? `<span class="px-1.5 py-0.5 rounded bg-chalk-100 text-slate-600 text-[10px] font-extrabold uppercase leading-none shrink-0">${escapeHtml(s.team)}</span>` : ''}
+                ${qualBadge}
               </div>
             </td>
-            <td class="py-2.5 sm:py-3 px-1 sm:px-2 text-center text-xs sm:text-sm font-semibold text-slate-700 tabular-nums">${s.played}</td>
-            <td class="py-2.5 sm:py-3 px-1 sm:px-2 text-center text-xs sm:text-sm font-semibold text-pavilion-700 tabular-nums">${s.won}</td>
-            <td class="py-2.5 sm:py-3 px-1 sm:px-2 text-center text-xs sm:text-sm font-semibold text-leather-600 tabular-nums">${s.lost}</td>
-            <td class="hidden sm:table-cell py-3 px-2 text-center font-semibold text-slate-500 tabular-nums">${s.tied + s.nr}</td>
-            <td class="py-2.5 sm:py-3 px-1 sm:px-2 text-center font-scoreboard text-lg sm:text-xl font-extrabold text-pavilion-900 tabular-nums">${s.pts}</td>
-            <td class="py-2.5 sm:py-3 pl-1 pr-2.5 sm:px-2 text-right font-mono text-[11px] sm:text-xs font-extrabold whitespace-nowrap tabular-nums ${nrrClass}">${formatNRR(s.nrr)}</td>
-            <td class="hidden sm:table-cell py-3 pl-2 pr-4">
-              <div class="flex items-center justify-end gap-1">${desktopFormHtml}</div>
+            <td class="py-3 px-2 text-center text-xs sm:text-sm font-semibold text-slate-700 tabular-nums whitespace-nowrap">${s.played}</td>
+            <td class="py-3 px-2 text-center text-xs sm:text-sm font-semibold text-pavilion-700 tabular-nums whitespace-nowrap">${s.won}</td>
+            <td class="py-3 px-2 text-center text-xs sm:text-sm font-semibold text-leather-600 tabular-nums whitespace-nowrap">${s.lost}</td>
+            <td class="py-3 px-2 text-center text-xs sm:text-sm font-semibold text-slate-500 tabular-nums whitespace-nowrap">${s.tied + s.nr}</td>
+            <td class="py-3 px-2 text-center font-scoreboard text-lg sm:text-xl font-extrabold text-pavilion-900 tabular-nums whitespace-nowrap">${s.pts}</td>
+            <td class="py-3 px-2 text-right font-mono text-xs font-extrabold whitespace-nowrap tabular-nums ${nrrClass}">${formatNRR(s.nrr)}</td>
+            <td class="py-3 pl-2 pr-3 sm:pr-4 whitespace-nowrap">
+              <div class="flex items-center justify-end gap-1">${formHtml}</div>
             </td>
           </tr>
         `;
