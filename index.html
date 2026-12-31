@@ -1818,7 +1818,1846 @@
      * - Edit Tournament Details + Optional Host PIN / Spectator Mode
      * - Isolated Live Demo Sandbox
      */
-// ... existing code ... -->
+
+    const RECENT_ROOMS_KEY = 'rc24_recent_rooms_v1';
+    const UNLOCKED_TOURNAMENTS_KEY = 'rc24_unlocked_tournaments_v1';
+    const MAX_RECENT_ROOMS = 6;
+
+    let appStore = {
+      tournaments: [],
+      activeTournamentId: null,
+      currentView: 'hub' // 'hub' | 'setup' | 'tournament'
+    };
+
+    let state = null;
+
+    // Multi-device cloud sync state
+    let allCloudTournaments = [];
+    let localUiPrefs = {};
+    let activeRoomCode = ''; // Empty on fresh visit until user joins or opens ?room= link
+    let recentRooms = [];
+    let pendingOpenTournamentId = null;
+    let syncStatus = 'connecting'; // 'connecting' | 'connected' | 'unconfigured' | 'error'
+    let syncErrorMsg = '';
+    let myDeviceId = '';
+    let initialSnapshotLoaded = false;
+
+    // Setup state
+    let setupPlayers = [];
+    let setupOvers = 5;
+    let setupKnockoutFormat = 'semis';
+    let setupLeagueFormat = 'single';
+
+    // Modal & interaction state
+    let pendingDeleteId = null;
+    let unlockedTournamentIds = new Set();
+    let pendingPinTournamentId = null;
+    let pendingPinAction = null;
+    let modalBattingFirstId = null;
+    let resetMatchArmed = false;
+    let resetMatchTimer = null;
+    let h2hP1Id = null;
+    let h2hP2Id = null;
+
+    // Broadcast PNG share state
+    let sharePngMode = 'table'; // 'table' | 'bracket' | 'match'
+    let sharePngMatchId = null;
+    let sharePngDataUrl = '';
+    let sharePngFilename = 'rc24-arena.png';
+
+    // Live Demo Sandbox state (never persists until user clicks "Save to Hub")
+    let isDemoMode = false;
+    let demoPanelCollapsed = false;
+    let demoReturnView = 'hub';
+    let demoReturnTournamentId = null;
+    let demoPlayersList = [];
+    let demoLeagueCache = {};
+    let demoDirectCache = {};
+
+    let demoConfig = {
+      name: 'RC24 Demo League 1',
+      players: 6,
+      playedMatches: 12,
+      overs: 5,
+      knockoutFormat: 'semis',
+      leagueFormat: 'single'
+    };
+
+    const DEMO_PLAYER_POOL = [
+      { name: 'Aarav', team: 'CSK' },
+      { name: 'Rohan', team: 'MI' },
+      { name: 'Vikram', team: 'RCB' },
+      { name: 'Kabir', team: 'IND' },
+      { name: 'Siddharth', team: 'AUS' },
+      { name: 'Dev', team: 'ENG' },
+      { name: 'Arjun', team: 'KKR' },
+      { name: 'Ishaan', team: 'SRH' },
+      { name: 'Pranav', team: 'GT' },
+      { name: 'Nikhil', team: 'RR' }
+    ];
+
+    const KO_FORMAT_INFO = {
+      semis: {
+        title: 'Semi finals',
+        desc: 'Top 4 qualify from the league stage. Semi Final 1 (1 vs 4) and Semi Final 2 (2 vs 3), with the winners meeting in the Grand Final.'
+      },
+      ipl: {
+        title: 'Playoffs',
+        desc: 'Top 4 qualify from the league stage. Q1 (1 vs 2) sends winner to Final and loser to Q2. Eliminator (3 vs 4) sends winner to Q2 to play for the final spot.'
+      },
+      top2: {
+        title: '1 & 2 Final',
+        desc: 'Plays a full round-robin league stage with no semi-finals. The top 2 teams on the Points Table advance straight to the Grand Final.'
+      },
+      direct: {
+        title: 'Direct Knockouts',
+        desc: 'No league stage. Straight into a single-elimination bracket with automatic BYEs if needed, advancing winners round by round to the Grand Final.'
+      }
+    };
+
+    let activeKoInfoBtn = null;
+
+    // Reusable Cricket SVG Icons
+    const CRICKET_BALL_SVG = `
+      <svg class="w-4 h-4 shrink-0" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+        <circle cx="12" cy="12" r="9" fill="#dc2626" stroke="#991b1b" stroke-width="1.2"/>
+        <path d="M6.8 7.6C9.6 10.4 13.4 13.8 17.2 16.4" stroke="#fef3c7" stroke-width="1.5" stroke-dasharray="2.1 1.6" stroke-linecap="round"/>
+      </svg>`;
+
+    const CRICKET_STUMPS_SVG = `
+      <svg class="w-4 h-4 text-leather-600 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true">
+        <path d="M7 5v15M12 5v15M17 5v15M6 5h12"/>
+      </svg>`;
+
+    // ==================== STARTUP ====================
+    window.onload = function () {
+      loadRecentRooms();
+      loadUnlockedTournaments();
+      readInitialUrlParams();
+      updateSyncStatusUI();
+      renderApp();
+      initCloudSync();
+
+      // Close switcher dropdown & info popover when clicking outside
+      document.addEventListener('click', function (e) {
+        const wrap = document.getElementById('header-switcher-wrap');
+        if (wrap && !wrap.contains(e.target)) {
+          closeSwitcherMenu();
+        }
+        const koPop = document.getElementById('ko-info-popover');
+        if (koPop && !koPop.classList.contains('hidden')) {
+          if (!koPop.contains(e.target) && !e.target.closest('[data-ko-info]')) {
+            closeKoInfoPopover();
+          }
+        }
+      });
+
+      // Allow closing open modals when tapping the backdrop outside the card
+      [
+        ['score-modal', closeScoreModal],
+        ['share-modal', closeShareModal],
+        ['delete-modal', closeDeleteModal],
+        ['sync-modal', closeSyncModal],
+        ['edit-tournament-modal', closeEditTournamentModal],
+        ['pin-modal', closePinModal],
+        ['player-profile-modal', closePlayerProfile]
+      ].forEach(([id, handler]) => {
+        const modalEl = document.getElementById(id);
+        if (modalEl) {
+          modalEl.addEventListener('click', function (e) {
+            if (e.target === modalEl) handler();
+          });
+        }
+      });
+
+      // Escape key closes active popovers and modals
+      document.addEventListener('keydown', function (e) {
+        if (e.key === 'Escape') {
+          closeSwitcherMenu();
+          closeKoInfoPopover();
+          closeScoreModal();
+          closeShareModal();
+          closeDeleteModal();
+          closeSyncModal();
+          closeEditTournamentModal();
+          closePinModal();
+          closePlayerProfile();
+        }
+      });
+
+      // Keep confetti canvas fitted and reposition open info popover on resize/scroll
+      window.addEventListener('resize', () => {
+        resizeConfettiCanvas();
+        if (activeKoInfoBtn) positionKoInfoPopover(activeKoInfoBtn);
+      });
+      window.addEventListener('scroll', () => {
+        if (!activeKoInfoBtn) return;
+        const rect = activeKoInfoBtn.getBoundingClientRect();
+        if (rect.bottom < 0 || rect.top > window.innerHeight) {
+          closeKoInfoPopover();
+        } else {
+          positionKoInfoPopover(activeKoInfoBtn);
+        }
+      }, true);
+      resizeConfettiCanvas();
+    };
+
+    // ==================== UTILITY HELPERS ====================
+    function generateId(prefix) {
+      return `${prefix}_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 7)}`;
+    }
+
+    function escapeHtml(value) {
+      return String(value ?? '')
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#39;');
+    }
+
+    function stripHashNumbers(text) {
+      return String(text ?? '').replace(/#(?=\d)/g, '');
+    }
+
+    function knockoutFormatLabel(format) {
+      switch (format) {
+        case 'ipl': return 'Playoffs';
+        case 'top2': return '1 & 2 Final';
+        case 'direct': return 'Direct Knockouts';
+        case 'semis':
+        default: return 'Semi finals';
+      }
+    }
+
+    function isDirectKnockoutTournament(t) {
+      return Boolean(t && t.knockoutFormat === 'direct');
+    }
+
+    function isDoubleRoundRobin(t) {
+      return Boolean(t && t.knockoutFormat !== 'direct' && t.leagueFormat === 'double');
+    }
+
+    function getQualifyCount(t) {
+      return t && t.knockoutFormat === 'top2' ? 2 : 4;
+    }
+
+    function getMinPlayersForFormat(format) {
+      return format === 'top2' || format === 'direct' ? 2 : 4;
+    }
+
+    function getPlayerById(id, tournament = state) {
+      if (!tournament || !id) return null;
+      return tournament.players.find(p => p.id === id) || null;
+    }
+
+    function formatPlayerShort(player) {
+      if (!player) return 'TBD';
+      return player.team ? `${player.name} (${player.team})` : player.name;
+    }
+
+    function formatBallsAsOvers(balls) {
+      const safe = Math.max(0, Math.round(balls));
+      const whole = Math.floor(safe / 6);
+      const rem = safe % 6;
+      return `${whole}.${rem}`;
+    }
+
+    function validateOversInput(rawStr, maxOvers) {
+      const trimmed = String(rawStr ?? '').trim();
+      if (!trimmed) {
+        return { valid: true, balls: maxOvers * 6, formatted: `${maxOvers}.0` };
+      }
+      const match = /^(\d+)(?:\.(\d))?$/.exec(trimmed);
+      if (!match) {
+        return { valid: false, error: `Enter valid overs (e.g., ${maxOvers}.0 or ${Math.max(0, maxOvers - 1)}.4).` };
+      }
+      const whole = parseInt(match[1], 10);
+      const dec = match[2] !== undefined ? parseInt(match[2], 10) : 0;
+      if (dec > 5) {
+        return { valid: false, error: 'Balls digit after the decimal must be between 0 and 5.' };
+      }
+      const totalBalls = whole * 6 + dec;
+      const maxBalls = maxOvers * 6;
+      if (totalBalls < 0 || totalBalls > maxBalls) {
+        return { valid: false, error: `Overs must be between 0.0 and ${maxOvers}.0.` };
+      }
+      return { valid: true, balls: totalBalls, formatted: `${whole}.${dec}` };
+    }
+
+    function formatNRR(nrr) {
+      const val = Number.isFinite(nrr) ? nrr : 0;
+      const rounded = Math.abs(val) < 0.0005 ? 0 : val;
+      return `${rounded >= 0 ? '+' : ''}${rounded.toFixed(3)}`;
+    }
+
+    function showToast(message, type = 'success') {
+      const container = document.getElementById('toast-container');
+      if (!container) return;
+
+      const styles = {
+        success: 'bg-pavilion-900 border-emerald-500/60 text-white',
+        error: 'bg-leather-700 border-leather-500 text-white',
+        info: 'bg-slate-900 border-brass-400/60 text-white'
+      };
+      const icons = {
+        success: 'fa-circle-check text-emerald-400',
+        error: 'fa-circle-exclamation text-rose-200',
+        info: 'fa-circle-info text-brass-400'
+      };
+
+      const el = document.createElement('div');
+      el.className = `pointer-events-auto flex items-center gap-2.5 px-4 py-3 rounded-xl border shadow-xl text-xs sm:text-sm font-semibold fade-in ${styles[type] || styles.success}`;
+      el.innerHTML = `<i class="fa-solid ${icons[type] || icons.success}"></i><span>${escapeHtml(message)}</span>`;
+      container.appendChild(el);
+
+      setTimeout(() => {
+        el.style.opacity = '0';
+        el.style.transition = 'opacity 0.25s ease';
+        setTimeout(() => el.remove(), 260);
+      }, 2800);
+    }
+
+    function copyTextSafe(text, successMsg) {
+      try {
+        const ta = document.createElement('textarea');
+        ta.value = String(text ?? '');
+        ta.setAttribute('readonly', '');
+        ta.style.position = 'fixed';
+        ta.style.left = '-9999px';
+        document.body.appendChild(ta);
+        ta.select();
+        const ok = document.execCommand('copy');
+        document.body.removeChild(ta);
+        if (ok) {
+          showToast(successMsg);
+        } else {
+          showToast('Select and copy the text manually.', 'info');
+        }
+      } catch (err) {
+        showToast('Could not copy automatically.', 'error');
+      }
+    }
+
+    function togglePasswordVisibility(inputId, btn) {
+      const input = document.getElementById(inputId);
+      if (!input) return;
+      const isHidden = input.type === 'password';
+      input.type = isHidden ? 'text' : 'password';
+      const icon = btn ? btn.querySelector('i') : null;
+      if (icon) {
+        icon.className = isHidden ? 'fa-regular fa-eye-slash text-xs' : 'fa-regular fa-eye text-xs';
+      }
+    }
+
+    // ==================== HOST PIN / SPECTATOR MODE ====================
+    function loadUnlockedTournaments() {
+      try {
+        const raw = localStorage.getItem(UNLOCKED_TOURNAMENTS_KEY);
+        if (raw) {
+          const arr = JSON.parse(raw);
+          if (Array.isArray(arr)) {
+            unlockedTournamentIds = new Set(arr.filter(x => typeof x === 'string'));
+          }
+        }
+      } catch (err) {
+        unlockedTournamentIds = new Set();
+      }
+    }
+
+    function saveUnlockedTournaments() {
+      try {
+        localStorage.setItem(UNLOCKED_TOURNAMENTS_KEY, JSON.stringify(Array.from(unlockedTournamentIds)));
+      } catch (err) {
+        // Ignore storage restrictions
+      }
+    }
+
+    function isTournamentLocked(t) {
+      if (!t || isDemoMode || t.id === 'live_demo_sandbox') return false;
+      const pin = String(t.hostPin || '').trim();
+      if (!pin) return false;
+      return !unlockedTournamentIds.has(t.id);
+    }
+
+    function requireHostAccess(t, onAllowed) {
+      if (!t || !isTournamentLocked(t)) {
+        if (typeof onAllowed === 'function') onAllowed();
+        return;
+      }
+      openPinModal(t.id, onAllowed);
+    }
+
+    function openPinModal(tournamentId, onSuccess = null) {
+      const target = appStore.tournaments.find(t => t.id === tournamentId) || (state && state.id === tournamentId ? state : null);
+      if (!target) return;
+      pendingPinTournamentId = target.id;
+      pendingPinAction = typeof onSuccess === 'function' ? onSuccess : null;
+
+      const nameEl = document.getElementById('pin-modal-t-name');
+      const input = document.getElementById('pin-modal-input');
+      const errEl = document.getElementById('pin-modal-error');
+      if (nameEl) nameEl.textContent = target.name;
+      if (input) {
+        input.value = '';
+        input.type = 'password';
+      }
+      if (errEl) errEl.classList.add('hidden');
+
+      const modal = document.getElementById('pin-modal');
+      if (modal) {
+        modal.classList.remove('hidden');
+        modal.classList.add('flex');
+      }
+      setTimeout(() => { if (input) input.focus(); }, 60);
+    }
+
+    function closePinModal() {
+      pendingPinTournamentId = null;
+      pendingPinAction = null;
+      const modal = document.getElementById('pin-modal');
+      if (modal) {
+        modal.classList.add('hidden');
+        modal.classList.remove('flex');
+      }
+    }
+
+    function submitHostPinUnlock(event) {
+      event.preventDefault();
+      const input = document.getElementById('pin-modal-input');
+      const errEl = document.getElementById('pin-modal-error');
+      const entered = input ? input.value.trim() : '';
+      const target = appStore.tournaments.find(t => t.id === pendingPinTournamentId) || (state && state.id === pendingPinTournamentId ? state : null);
+      if (!target) return closePinModal();
+
+      if (entered !== String(target.hostPin || '').trim()) {
+        if (errEl) {
+          errEl.textContent = 'Incorrect Host PIN. Try again or stay in View Only mode.';
+          errEl.classList.remove('hidden');
+        }
+        return;
+      }
+
+      unlockedTournamentIds.add(target.id);
+      saveUnlockedTournaments();
+      const callback = pendingPinAction;
+      closePinModal();
+      renderApp();
+      showToast('Host Mode unlocked!');
+      if (typeof callback === 'function') callback();
+    }
+
+    function lockHostMode(tournamentId) {
+      if (!tournamentId) return;
+      unlockedTournamentIds.delete(tournamentId);
+      saveUnlockedTournaments();
+      renderApp();
+      showToast('Switched to View Only (Spectator Mode).', 'info');
+    }
+
+    // ==================== ROOM CODE, RECENT ROOMS & MULTI-DEVICE SYNC ====================
+    function sanitizeRoomCode(raw) {
+      return String(raw ?? '').toUpperCase().replace(/[^A-Z0-9-]/g, '').slice(0, 16);
+    }
+
+    function makeRandomRoomCode() {
+      const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+      let code = 'RC-';
+      for (let i = 0; i < 4; i++) {
+        code += chars[Math.floor(Math.random() * chars.length)];
+      }
+      return code;
+    }
+
+    function loadRecentRooms() {
+      try {
+        const raw = localStorage.getItem(RECENT_ROOMS_KEY);
+        if (raw) {
+          const parsed = JSON.parse(raw);
+          if (Array.isArray(parsed)) {
+            recentRooms = parsed.map(sanitizeRoomCode).filter(Boolean).slice(0, MAX_RECENT_ROOMS);
+          }
+        }
+      } catch (err) {
+        recentRooms = [];
+      }
+    }
+
+    function saveRecentRooms() {
+      try {
+        localStorage.setItem(RECENT_ROOMS_KEY, JSON.stringify(recentRooms));
+      } catch (err) {
+        // Ignore storage restrictions
+      }
+    }
+
+    function addRecentRoom(code) {
+      const clean = sanitizeRoomCode(code);
+      if (!clean) return;
+      recentRooms = [clean, ...recentRooms.filter(r => r !== clean)].slice(0, MAX_RECENT_ROOMS);
+      saveRecentRooms();
+    }
+
+    function removeRecentRoom(event, code) {
+      if (event) event.stopPropagation();
+      const clean = sanitizeRoomCode(code);
+      recentRooms = recentRooms.filter(r => r !== clean);
+      saveRecentRooms();
+      renderRecentRoomsInModal();
+      if (!activeRoomCode && appStore.currentView === 'hub') renderHub();
+    }
+
+    function clearAllRecentRooms() {
+      recentRooms = [];
+      saveRecentRooms();
+      renderRecentRoomsInModal();
+      if (!activeRoomCode && appStore.currentView === 'hub') renderHub();
+    }
+
+    function updateUrlRoomParam(code) {
+      try {
+        if (window.location.protocol === 'http:' || window.location.protocol === 'https:') {
+          const url = new URL(window.location.href);
+          if (code) url.searchParams.set('room', code);
+          else url.searchParams.delete('room');
+          url.searchParams.delete('t');
+          window.history.replaceState({}, '', url.toString());
+        }
+      } catch (err) {
+        // Ignore history restrictions in sandboxed preview frames
+      }
+    }
+
+    function readInitialUrlParams() {
+      try {
+        const params = new URLSearchParams(window.location.search);
+        const roomParam = params.get('room');
+        if (roomParam) {
+          const clean = sanitizeRoomCode(roomParam);
+          if (clean) {
+            activeRoomCode = clean;
+            addRecentRoom(clean);
+          }
+        }
+        const tParam = params.get('t');
+        if (tParam) {
+          pendingOpenTournamentId = tParam;
+        }
+      } catch (err) {
+        activeRoomCode = '';
+      }
+    }
+
+    function getInviteUrl(roomCode = activeRoomCode) {
+      const code = sanitizeRoomCode(roomCode);
+      if (!code) return '';
+      try {
+        if (window.location.protocol === 'http:' || window.location.protocol === 'https:') {
+          const url = new URL(window.location.href);
+          url.searchParams.set('room', code);
+          url.searchParams.delete('t');
+          return url.toString();
+        }
+      } catch (err) {
+        // Fallback when running inside sandboxed preview frames
+      }
+      return `?room=${encodeURIComponent(code)}`;
+    }
+
+    function ensureActiveRoomForCreation() {
+      if (!activeRoomCode) {
+        activeRoomCode = makeRandomRoomCode();
+        addRecentRoom(activeRoomCode);
+        updateUrlRoomParam(activeRoomCode);
+        updateSyncStatusUI();
+      }
+      return activeRoomCode;
+    }
+
+    function sanitizeTournament(t) {
+      if (!t || typeof t !== 'object') return null;
+      const cleanName = stripHashNumbers(t.name || 'RC24 Arena').trim() || 'RC24 Arena';
+      const overs = Number(t.overs) === 2 ? 2 : 5;
+      const validFormats = ['semis', 'ipl', 'top2', 'direct'];
+      const knockoutFormat = validFormats.includes(t.knockoutFormat) ? t.knockoutFormat : 'semis';
+      const leagueFormat = knockoutFormat !== 'direct' && t.leagueFormat === 'double' ? 'double' : 'single';
+      const players = Array.isArray(t.players) ? t.players : [];
+      const leagueMatches = Array.isArray(t.leagueMatches) ? t.leagueMatches : [];
+      const knockoutMatches = Array.isArray(t.knockoutMatches) ? t.knockoutMatches : [];
+      const id = t.id || generateId('t');
+      const roomCode = sanitizeRoomCode(t.roomCode || 'MAIN') || 'MAIN';
+      const hostPin = typeof t.hostPin === 'string' ? t.hostPin.trim().slice(0, 8) : '';
+
+      [...leagueMatches, ...knockoutMatches].forEach(m => {
+        if (!m) return;
+        m.label = stripHashNumbers(m.label || '');
+        if (!m.battingFirstId && m.t1Id) m.battingFirstId = m.t1Id;
+        if (m.t1Seed !== undefined && m.t1Seed !== null) m.t1Seed = stripHashNumbers(m.t1Seed);
+        if (m.t2Seed !== undefined && m.t2Seed !== null) m.t2Seed = stripHashNumbers(m.t2Seed);
+      });
+
+      const prefs = localUiPrefs[id] || {};
+      let activeTab = prefs.activeTab || (knockoutFormat === 'direct' ? 'playoffs' : 'table');
+      if (knockoutFormat === 'direct' && (activeTab === 'table' || activeTab === 'fixtures')) {
+        activeTab = 'playoffs';
+      }
+      const fixtureFilter = ['all', 'upcoming', 'completed'].includes(prefs.fixtureFilter) ? prefs.fixtureFilter : 'all';
+
+      return {
+        id,
+        roomCode,
+        name: cleanName,
+        overs,
+        knockoutFormat,
+        leagueFormat,
+        hostPin,
+        createdAt: Number(t.createdAt) || Date.now(),
+        updatedAt: Number(t.updatedAt) || Number(t.createdAt) || Date.now(),
+        updatedBy: t.updatedBy || '',
+        players,
+        leagueMatches,
+        knockoutMatches,
+        activeTab,
+        fixtureFilter
+      };
+    }
+
+    function toCloudPayload(t) {
+      return JSON.parse(JSON.stringify({
+        id: t.id,
+        roomCode: sanitizeRoomCode(t.roomCode || activeRoomCode) || 'MAIN',
+        name: stripHashNumbers(t.name || 'RC24 Arena').trim() || 'RC24 Arena',
+        overs: Number(t.overs) === 2 ? 2 : 5,
+        knockoutFormat: t.knockoutFormat || 'semis',
+        leagueFormat: t.knockoutFormat !== 'direct' && t.leagueFormat === 'double' ? 'double' : 'single',
+        hostPin: typeof t.hostPin === 'string' ? t.hostPin.trim().slice(0, 8) : '',
+        createdAt: Number(t.createdAt) || Date.now(),
+        updatedAt: Date.now(),
+        updatedBy: myDeviceId || 'local',
+        players: Array.isArray(t.players) ? t.players : [],
+        leagueMatches: Array.isArray(t.leagueMatches) ? t.leagueMatches : [],
+        knockoutMatches: Array.isArray(t.knockoutMatches) ? t.knockoutMatches : []
+      }));
+    }
+
+    function refreshRoomTournaments() {
+      if (!activeRoomCode) {
+        appStore.tournaments = [];
+        if (!isDemoMode) {
+          appStore.activeTournamentId = null;
+          state = null;
+        }
+        return;
+      }
+
+      const filtered = allCloudTournaments
+        .filter(t => t.roomCode === activeRoomCode)
+        .map(sanitizeTournament)
+        .filter(Boolean)
+        .sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0));
+
+      appStore.tournaments = filtered;
+
+      if (!isDemoMode) {
+        const stillExists = appStore.activeTournamentId
+          ? filtered.find(t => t.id === appStore.activeTournamentId)
+          : null;
+
+        if (stillExists) {
+          state = stillExists;
+        } else {
+          if (appStore.currentView === 'tournament' && appStore.activeTournamentId && initialSnapshotLoaded) {
+            appStore.currentView = 'hub';
+            showToast('Tournament was removed from this room.', 'info');
+          }
+          appStore.activeTournamentId = filtered[0]?.id || null;
+          state = filtered[0] || null;
+        }
+      }
+    }
+
+    function initCloudSync(retryAttempt = 0) {
+      if (!window.CloudSync || typeof window.CloudSync.init !== 'function') {
+        if (retryAttempt < 20) {
+          setTimeout(() => initCloudSync(retryAttempt + 1), 150);
+          return;
+        }
+        syncStatus = 'error';
+        syncErrorMsg = 'Live sync module could not load. Check your internet connection.';
+        updateSyncStatusUI();
+        renderApp();
+        return;
+      }
+
+      syncStatus = 'connecting';
+      updateSyncStatusUI();
+
+      window.CloudSync.init({
+        onStatus(status, errMsg) {
+          syncStatus = status;
+          syncErrorMsg = errMsg || '';
+          myDeviceId = window.CloudSync.userId || '';
+          updateSyncStatusUI();
+          if (status !== 'connecting') {
+            renderApp();
+          }
+        },
+        onData(docs, changes) {
+          const wasLoaded = initialSnapshotLoaded;
+          syncStatus = 'connected';
+          syncErrorMsg = '';
+          myDeviceId = window.CloudSync.userId || '';
+          allCloudTournaments = Array.isArray(docs) ? docs.map(sanitizeTournament).filter(Boolean) : [];
+          initialSnapshotLoaded = true;
+
+          refreshRoomTournaments();
+
+          if (pendingOpenTournamentId && activeRoomCode && !isDemoMode) {
+            const linked = appStore.tournaments.find(t => t.id === pendingOpenTournamentId);
+            if (linked) {
+              appStore.activeTournamentId = linked.id;
+              appStore.currentView = 'tournament';
+              state = linked;
+            }
+            pendingOpenTournamentId = null;
+          }
+
+          updateSyncStatusUI();
+          renderApp();
+
+          // Notify only on remote updates within the active room after initial load
+          if (wasLoaded && activeRoomCode && Array.isArray(changes) && !isDemoMode) {
+            const remoteUpdate = changes.find(c =>
+              (c.type === 'added' || c.type === 'modified') &&
+              sanitizeRoomCode(c.doc?.roomCode || 'MAIN') === activeRoomCode &&
+              c.doc?.updatedBy &&
+              c.doc.updatedBy !== myDeviceId
+            );
+            if (remoteUpdate && remoteUpdate.doc?.name) {
+              showToast(`Live update: "${remoteUpdate.doc.name}"`, 'info');
+            }
+          }
+        }
+      });
+    }
+
+    function retryCloudSync() {
+      initCloudSync(0);
+    }
+
+    function syncTournamentToCloud(target) {
+      if (isDemoMode || !target || !target.id) return;
+      target.roomCode = sanitizeRoomCode(target.roomCode || activeRoomCode) || ensureActiveRoomForCreation();
+      target.updatedAt = Date.now();
+      target.updatedBy = myDeviceId || 'local';
+
+      // Optimistic in-memory update so UI feels instant
+      const existingAllIdx = allCloudTournaments.findIndex(t => t.id === target.id);
+      if (existingAllIdx >= 0) {
+        allCloudTournaments[existingAllIdx] = target;
+      } else {
+        allCloudTournaments.unshift(target);
+      }
+
+      if (syncStatus === 'connected' && window.CloudSync) {
+        const payload = toCloudPayload(target);
+        window.CloudSync.saveTournament(payload).catch(err => {
+          console.error('Could not sync tournament:', err);
+          showToast('Saved on screen, but cloud sync failed.', 'error');
+        });
+      }
+    }
+
+    function deleteTournamentFromCloud(tournamentId) {
+      allCloudTournaments = allCloudTournaments.filter(t => t.id !== tournamentId);
+      delete localUiPrefs[tournamentId];
+      unlockedTournamentIds.delete(tournamentId);
+      saveUnlockedTournaments();
+
+      if (syncStatus === 'connected' && window.CloudSync) {
+        window.CloudSync.deleteTournament(tournamentId).catch(err => {
+          console.error('Could not delete tournament from cloud:', err);
+          showToast('Could not remove from cloud. Please retry.', 'error');
+        });
+      }
+    }
+
+    function updateSyncStatusUI() {
+      const hDot = document.getElementById('header-sync-dot');
+      const hLabel = document.getElementById('header-sync-label');
+      const footerStatus = document.getElementById('footer-sync-status');
+
+      const mDot = document.getElementById('sync-modal-dot');
+      const mTitle = document.getElementById('sync-modal-status-title');
+      const mDesc = document.getElementById('sync-modal-status-desc');
+      const mRetry = document.getElementById('sync-retry-btn');
+      const cfgNotice = document.getElementById('sync-config-notice');
+      const leaveBtn = document.getElementById('sync-leave-room-btn');
+      const devIdEl = document.getElementById('sync-device-id');
+
+      if (devIdEl) devIdEl.textContent = myDeviceId || 'Not connected';
+      if (leaveBtn) leaveBtn.classList.toggle('hidden', !activeRoomCode);
+
+      const statusMeta = {
+        connected: {
+          dot: 'bg-emerald-500',
+          hText: activeRoomCode ? `Live • ${activeRoomCode}` : 'Join Room',
+          footer: activeRoomCode ? `Live sync active • Room ${activeRoomCode}` : 'No room joined',
+          mTitle: 'Connected',
+          mDesc: ''
+        },
+        connecting: {
+          dot: 'bg-amber-400 animate-pulse',
+          hText: activeRoomCode ? 'Syncing...' : 'Join Room',
+          footer: activeRoomCode ? `Connecting to Room ${activeRoomCode}...` : 'Connecting...',
+          mTitle: 'Connecting...',
+          mDesc: 'Establishing a secure live connection.'
+        },
+        unconfigured: {
+          dot: 'bg-brass-500',
+          hText: activeRoomCode ? `Setup • ${activeRoomCode}` : 'Join Room',
+          footer: 'Session mode — connect cloud config for live sync',
+          mTitle: 'Cloud Sync Not Configured Yet',
+          mDesc: 'Add your web config in MANUAL_FIREBASE_CONFIG to sync tournaments across devices.'
+        },
+        error: {
+          dot: 'bg-leather-500',
+          hText: 'Sync Issue',
+          footer: 'Sync offline — tap header pill to retry',
+          mTitle: 'Connection Issue',
+          mDesc: syncErrorMsg || 'Could not sync right now. Check your internet or database rules.'
+        }
+      };
+
+      const meta = statusMeta[syncStatus] || statusMeta.connecting;
+
+      if (hDot) hDot.className = `w-2 h-2 rounded-full shrink-0 ${meta.dot}`;
+      if (hLabel) hLabel.textContent = meta.hText;
+      if (footerStatus) footerStatus.textContent = meta.footer;
+
+      if (mDot) mDot.className = `w-2.5 h-2.5 rounded-full shrink-0 ${meta.dot}`;
+      if (mTitle) mTitle.textContent = meta.mTitle;
+      if (mDesc) {
+        mDesc.textContent = meta.mDesc;
+        mDesc.classList.toggle('hidden', !meta.mDesc);
+      }
+      if (mRetry) mRetry.classList.toggle('hidden', syncStatus !== 'error');
+      if (cfgNotice) cfgNotice.classList.toggle('hidden', syncStatus !== 'unconfigured');
+    }
+
+    function renderRecentRoomsInModal() {
+      const wrap = document.getElementById('sync-recent-rooms-wrap');
+      const list = document.getElementById('sync-recent-rooms-list');
+      if (!wrap || !list) return;
+
+      if (recentRooms.length === 0) {
+        wrap.classList.add('hidden');
+        list.innerHTML = '';
+        return;
+      }
+
+      wrap.classList.remove('hidden');
+      list.innerHTML = recentRooms.map(code => {
+        const isCurrent = code === activeRoomCode;
+        return `
+          <div class="inline-flex items-center rounded-full border text-xs font-extrabold overflow-hidden transition ${
+            isCurrent
+              ? 'bg-pavilion-800 text-white border-pavilion-800'
+              : 'bg-chalk-50 hover:bg-pavilion-50 text-slate-800 border-chalk-200 hover:border-pavilion-600/35'
+          }">
+            <button
+              type="button"
+              onclick="joinRecentRoom('${escapeHtml(code)}')"
+              class="pl-3 pr-1.5 py-1.5 flex items-center gap-1.5 focus:outline-none"
+            >
+              ${isCurrent ? '<span class="w-1.5 h-1.5 rounded-full bg-emerald-400"></span>' : ''}
+              <span>${escapeHtml(code)}</span>
+            </button>
+            <button
+              type="button"
+              onclick="removeRecentRoom(event, '${escapeHtml(code)}')"
+              aria-label="Remove ${escapeHtml(code)}"
+              class="pr-2.5 pl-1 py-1.5 opacity-60 hover:opacity-100 transition focus:outline-none"
+            >
+              <i class="fa-solid fa-xmark text-[10px]"></i>
+            </button>
+          </div>
+        `;
+      }).join('');
+    }
+
+    function openSyncModal() {
+      const input = document.getElementById('sync-room-input');
+      const errEl = document.getElementById('sync-room-error');
+      if (input) input.value = activeRoomCode;
+      if (errEl) errEl.classList.add('hidden');
+      updateSyncStatusUI();
+      renderRecentRoomsInModal();
+      const modal = document.getElementById('sync-modal');
+      if (modal) {
+        modal.classList.remove('hidden');
+        modal.classList.add('flex');
+      }
+    }
+
+    function closeSyncModal() {
+      const modal = document.getElementById('sync-modal');
+      if (modal) {
+        modal.classList.add('hidden');
+        modal.classList.remove('flex');
+      }
+    }
+
+    function generateRandomRoomCode() {
+      const input = document.getElementById('sync-room-input');
+      const errEl = document.getElementById('sync-room-error');
+      if (input) input.value = makeRandomRoomCode();
+      if (errEl) errEl.classList.add('hidden');
+    }
+
+    function switchToRoom(code) {
+      const clean = sanitizeRoomCode(code);
+      if (!clean) return;
+      activeRoomCode = clean;
+      addRecentRoom(clean);
+      updateUrlRoomParam(clean);
+      isDemoMode = false;
+      appStore.currentView = 'hub';
+      appStore.activeTournamentId = null;
+      refreshRoomTournaments();
+      updateSyncStatusUI();
+      closeSyncModal();
+      renderApp();
+      showToast(`Joined Room ${activeRoomCode}!`);
+    }
+
+    function joinRecentRoom(code) {
+      switchToRoom(code);
+    }
+
+    function joinRoomFromModal(event) {
+      event.preventDefault();
+      const input = document.getElementById('sync-room-input');
+      const errEl = document.getElementById('sync-room-error');
+      const nextRoom = sanitizeRoomCode(input ? input.value : '');
+
+      if (!nextRoom) {
+        if (errEl) {
+          errEl.textContent = 'Enter a room code to join (e.g., SUNDAY6 or MAIN).';
+          errEl.classList.remove('hidden');
+        }
+        if (input) input.focus();
+        return;
+      }
+
+      if (errEl) errEl.classList.add('hidden');
+      switchToRoom(nextRoom);
+    }
+
+    function leaveCurrentRoom() {
+      if (!activeRoomCode) return;
+      const oldRoom = activeRoomCode;
+      activeRoomCode = '';
+      updateUrlRoomParam('');
+      isDemoMode = false;
+      appStore.tournaments = [];
+      appStore.activeTournamentId = null;
+      appStore.currentView = 'hub';
+      state = null;
+      updateSyncStatusUI();
+      closeSyncModal();
+      renderApp();
+      showToast(`Left Room ${oldRoom}.`, 'info');
+    }
+
+    function copyInviteLink() {
+      const typed = sanitizeRoomCode(document.getElementById('sync-room-input')?.value || '');
+      const code = activeRoomCode || typed;
+      if (!code) {
+        showToast('Enter or join a room code first.', 'info');
+        return;
+      }
+      copyTextSafe(getInviteUrl(code), `Copied invite link for Room ${code}!`);
+    }
+
+    function copyDeviceId() {
+      if (!myDeviceId) {
+        showToast('Not connected yet.', 'info');
+        return;
+      }
+      copyTextSafe(myDeviceId, 'Copied Device Session ID!');
+    }
+
+    // ==================== NAVIGATION, HEADER & META BAR ====================
+    function goToHub() {
+      if (isDemoMode) {
+        isDemoMode = false;
+        state = appStore.tournaments.find(t => t.id === appStore.activeTournamentId) || null;
+      }
+      closeSwitcherMenu();
+      appStore.currentView = 'hub';
+      renderApp();
+    }
+
+    function goToSetup() {
+      if (isDemoMode) {
+        isDemoMode = false;
+        state = appStore.tournaments.find(t => t.id === appStore.activeTournamentId) || null;
+      }
+      closeSwitcherMenu();
+      const errEl = document.getElementById('setup-error');
+      if (errEl) errEl.classList.add('hidden');
+      appStore.currentView = 'setup';
+      renderApp();
+      selectSetupOvers(setupOvers);
+      selectSetupKnockoutFormat(setupKnockoutFormat);
+      selectSetupLeagueFormat(setupLeagueFormat);
+    }
+
+    function openTournament(id) {
+      const target = appStore.tournaments.find(t => t.id === id);
+      if (!target) return;
+      isDemoMode = false;
+      closeSwitcherMenu();
+      appStore.activeTournamentId = id;
+      appStore.currentView = 'tournament';
+      state = target;
+      h2hP1Id = null;
+      h2hP2Id = null;
+      syncKnockoutSeeds();
+      renderApp();
+    }
+
+    function toggleSwitcherMenu(event) {
+      if (event) event.stopPropagation();
+      const menu = document.getElementById('switcher-dropdown-menu');
+      const btn = document.getElementById('header-switcher-btn');
+      const chev = document.getElementById('header-switcher-chevron');
+      if (!menu) return;
+      const isOpen = !menu.classList.contains('hidden');
+      if (isOpen) {
+        closeSwitcherMenu();
+      } else {
+        renderSwitcherDropdown();
+        menu.classList.remove('hidden');
+        if (btn) btn.setAttribute('aria-expanded', 'true');
+        if (chev) chev.classList.add('rotate-180');
+      }
+    }
+
+    function closeSwitcherMenu() {
+      const menu = document.getElementById('switcher-dropdown-menu');
+      const btn = document.getElementById('header-switcher-btn');
+      const chev = document.getElementById('header-switcher-chevron');
+      if (menu) menu.classList.add('hidden');
+      if (btn) btn.setAttribute('aria-expanded', 'false');
+      if (chev) chev.classList.remove('rotate-180');
+    }
+
+    function getTournamentProgress(t) {
+      if (isDirectKnockoutTournament(t)) {
+        const playable = t.knockoutMatches.filter(m => !m.isBye);
+        const done = playable.filter(m => m.completed).length;
+        const finalMatch = getFinalMatch(t);
+        return {
+          done,
+          total: playable.length,
+          stageLabel: `${done}/${playable.length} KO`,
+          isComplete: Boolean(finalMatch && finalMatch.completed && finalMatch.winnerId)
+        };
+      }
+      const total = t.leagueMatches.length;
+      const done = t.leagueMatches.filter(m => m.completed).length;
+      const finalMatch = getFinalMatch(t);
+      return {
+        done,
+        total,
+        stageLabel: `${done}/${total} League`,
+        isComplete: Boolean(finalMatch && finalMatch.completed && finalMatch.winnerId)
+      };
+    }
+
+    function renderSwitcherDropdown() {
+      const list = document.getElementById('switcher-dropdown-list');
+      const countPill = document.getElementById('switcher-count-pill');
+      const label = document.getElementById('header-switcher-label');
+      if (!list) return;
+
+      if (countPill) countPill.textContent = String(appStore.tournaments.length);
+      if (label) {
+        if (isDemoMode) {
+          label.textContent = 'Live Demo';
+        } else if (appStore.currentView === 'tournament' && state) {
+          label.textContent = state.name;
+        } else {
+          // Intentionally clean label with no count in parentheses
+          label.textContent = 'Tournaments';
+        }
+      }
+
+      if (appStore.tournaments.length === 0) {
+        list.innerHTML = `<p class="px-3 py-4 text-center text-xs text-slate-400">No saved tournaments yet.</p>`;
+        return;
+      }
+
+      list.innerHTML = appStore.tournaments.map(t => {
+        const prog = getTournamentProgress(t);
+        const isCurrent = !isDemoMode && appStore.currentView === 'tournament' && state && state.id === t.id;
+        return `
+          <button
+            type="button"
+            onclick="openTournament('${escapeHtml(t.id)}')"
+            class="w-full text-left px-3 py-2.5 rounded-xl flex items-center justify-between gap-2 transition ${isCurrent ? 'bg-pavilion-50 border border-pavilion-600/30' : 'hover:bg-chalk-50 border border-transparent'}"
+          >
+            <div class="min-w-0">
+              <div class="flex items-center gap-1.5">
+                <span class="w-2 h-2 rounded-full shrink-0 ${prog.isComplete ? 'bg-brass-500' : 'bg-emerald-500'}"></span>
+                <span class="text-xs font-extrabold text-slate-900 truncate">${escapeHtml(t.name)}</span>
+              </div>
+              <div class="text-[10px] text-slate-500 font-semibold mt-0.5 pl-3.5">
+                ${escapeHtml(knockoutFormatLabel(t.knockoutFormat))} &bull; ${prog.stageLabel}
+              </div>
+            </div>
+            ${isCurrent ? '<i class="fa-solid fa-circle-check text-pavilion-700 text-xs shrink-0"></i>' : ''}
+          </button>
+        `;
+      }).join('');
+    }
+
+    function renderTournamentMetaBar() {
+      const metaText = document.getElementById('tournament-meta-text');
+      const metaActions = document.getElementById('tournament-meta-actions');
+      if (!metaText || !metaActions || !state) return;
+
+      const demoPill = isDemoMode
+        ? '<span class="px-1.5 py-0.5 rounded bg-brass-400/25 border border-brass-400/40 text-brass-200 text-[10px] font-extrabold uppercase tracking-wider">Demo</span>'
+        : '';
+      const doublePill = isDoubleRoundRobin(state)
+        ? '<span class="px-1.5 py-0.5 rounded bg-white/15 border border-white/20 text-emerald-100 text-[10px] font-extrabold uppercase tracking-wider">2&times; Double RR</span>'
+        : '';
+
+      metaText.innerHTML = `
+        ${demoPill}
+        <span>${state.players.length} Players</span>
+        <span class="text-white/35">&bull;</span>
+        <span>${state.overs} Overs</span>
+        <span class="text-white/35">&bull;</span>
+        <span>${escapeHtml(knockoutFormatLabel(state.knockoutFormat))}</span>
+        ${doublePill}
+      `;
+
+      if (isDemoMode) {
+        metaActions.innerHTML = '';
+        return;
+      }
+
+      const hasPin = Boolean(String(state.hostPin || '').trim());
+      const locked = isTournamentLocked(state);
+
+      const pinControlHtml = hasPin
+        ? (locked
+          ? `<button
+              type="button"
+              onclick="openPinModal('${escapeHtml(state.id)}')"
+              class="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-brass-400/20 hover:bg-brass-400/30 border border-brass-400/50 text-brass-200 text-[11px] font-extrabold transition active:scale-95"
+              title="Enter Host PIN to unlock edits"
+            >
+              <i class="fa-solid fa-lock text-[10px]"></i><span>View Only</span>
+            </button>`
+          : `<button
+              type="button"
+              onclick="lockHostMode('${escapeHtml(state.id)}')"
+              class="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-emerald-500/20 hover:bg-emerald-500/30 border border-emerald-400/45 text-emerald-200 text-[11px] font-extrabold transition active:scale-95"
+              title="Lock back to Spectator Mode"
+            >
+              <i class="fa-solid fa-lock-open text-[10px]"></i><span>Host Mode</span>
+            </button>`)
+        : '';
+
+      const editBtnHtml = `
+        <button
+          type="button"
+          onclick="openEditTournamentModal('${escapeHtml(state.id)}')"
+          class="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-white/10 hover:bg-white/20 border border-white/20 text-white text-[11px] font-bold transition active:scale-95"
+          title="Edit tournament details & Host PIN"
+        >
+          <i class="fa-solid fa-pen-to-square text-[10px]"></i><span>Edit</span>
+        </button>
+      `;
+
+      metaActions.innerHTML = `${pinControlHtml}${editBtnHtml}`;
+    }
+
+    function renderApp() {
+      const hubView = document.getElementById('hub-view');
+      const setupView = document.getElementById('setup-view');
+      const tournamentView = document.getElementById('tournament-view');
+      const switcherWrap = document.getElementById('header-switcher-wrap');
+      const headerActions = document.getElementById('header-actions');
+      const headerTitle = document.getElementById('header-title');
+      const headerSubtitle = document.getElementById('header-subtitle');
+
+      if (hubView) hubView.classList.add('hidden');
+      if (setupView) setupView.classList.add('hidden');
+      if (tournamentView) tournamentView.classList.add('hidden');
+      if (activeKoInfoBtn && !activeKoInfoBtn.offsetParent) {
+        closeKoInfoPopover();
+      }
+
+      if (switcherWrap) {
+        if (appStore.tournaments.length > 0) {
+          switcherWrap.classList.remove('hidden');
+          renderSwitcherDropdown();
+        } else {
+          switcherWrap.classList.add('hidden');
+          closeSwitcherMenu();
+        }
+      }
+
+      if (appStore.currentView === 'setup' && !isDemoMode) {
+        if (setupView) setupView.classList.remove('hidden');
+        if (headerActions) headerActions.classList.add('hidden');
+        if (headerTitle) headerTitle.textContent = 'RC24 Arena';
+        if (headerSubtitle) headerSubtitle.innerHTML = '<span>Create New Tournament</span>';
+        selectSetupOvers(setupOvers);
+        selectSetupKnockoutFormat(setupKnockoutFormat);
+        selectSetupLeagueFormat(setupLeagueFormat);
+        return;
+      }
+
+      if ((appStore.currentView === 'tournament' || isDemoMode) && state) {
+        if (tournamentView) tournamentView.classList.remove('hidden');
+        if (headerActions) headerActions.classList.remove('hidden');
+
+        if (headerTitle) headerTitle.textContent = state.name;
+        if (headerSubtitle) {
+          const demoBadge = isDemoMode
+            ? '<span class="px-1.5 py-0.5 rounded bg-brass-400/25 text-brass-200 text-[10px] font-extrabold uppercase tracking-wider">Demo</span>'
+            : '';
+          headerSubtitle.innerHTML = `
+            ${demoBadge}
+            <span>${state.players.length} Players</span>
+            <span>&bull;</span>
+            <span>${state.overs} Overs</span>
+            <span>&bull;</span>
+            <span>${escapeHtml(knockoutFormatLabel(state.knockoutFormat))}</span>
+          `;
+        }
+
+        const liveDemoPanel = document.getElementById('live-demo-panel');
+        if (liveDemoPanel) {
+          if (isDemoMode) {
+            liveDemoPanel.classList.remove('hidden');
+            syncLiveDemoControls();
+          } else {
+            liveDemoPanel.classList.add('hidden');
+          }
+        }
+
+        if (isDirectKnockoutTournament(state) && (state.activeTab === 'table' || state.activeTab === 'fixtures')) {
+          state.activeTab = 'playoffs';
+        }
+
+        syncKnockoutSeeds();
+        renderTournamentMetaBar();
+        renderChampionBanner();
+        renderTabs();
+        renderActiveTabContent();
+        return;
+      }
+
+      // Default: Hub View
+      appStore.currentView = 'hub';
+      if (hubView) hubView.classList.remove('hidden');
+      if (headerActions) headerActions.classList.add('hidden');
+      if (headerTitle) headerTitle.textContent = 'RC24 Arena';
+      if (headerSubtitle) headerSubtitle.innerHTML = '<span>Cricket Tournament Manager</span>';
+      renderHub();
+    }
+
+    // ==================== HUB VIEW ====================
+    function renderHub() {
+      const grid = document.getElementById('hub-tournaments-grid');
+      if (!grid) return;
+
+      // No room joined yet (fresh visit or after Leave Room)
+      if (!activeRoomCode) {
+        const recentHtml = recentRooms.length > 0
+          ? `
+            <div class="pt-3 border-t border-chalk-100 space-y-2 max-w-md mx-auto">
+              <span class="block text-[11px] font-bold uppercase tracking-wider text-slate-400">Recent Rooms</span>
+              <div class="flex flex-wrap items-center justify-center gap-1.5">
+                ${recentRooms.map(code => `
+                  <div class="inline-flex items-center rounded-full border border-chalk-200 bg-chalk-50 hover:bg-pavilion-50 hover:border-pavilion-600/35 text-xs font-extrabold text-slate-800 overflow-hidden transition">
+                    <button type="button" onclick="joinRecentRoom('${escapeHtml(code)}')" class="pl-3 pr-1.5 py-1.5 focus:outline-none">
+                      ${escapeHtml(code)}
+                    </button>
+                    <button type="button" onclick="removeRecentRoom(event, '${escapeHtml(code)}')" aria-label="Remove ${escapeHtml(code)}" class="pr-2.5 pl-1 py-1.5 text-slate-400 hover:text-leather-600 focus:outline-none">
+                      <i class="fa-solid fa-xmark text-[10px]"></i>
+                    </button>
+                  </div>
+                `).join('')}
+              </div>
+            </div>
+          `
+          : '';
+
+        grid.innerHTML = `
+          <div class="md:col-span-2 rounded-2xl bg-white/95 backdrop-blur-sm border border-chalk-200 p-8 sm:p-11 text-center shadow-md space-y-4">
+            <div class="w-14 h-14 mx-auto rounded-2xl bg-pavilion-50 border border-pavilion-600/20 text-pavilion-800 flex items-center justify-center text-2xl">
+              <i class="fa-solid fa-tower-broadcast text-pavilion-700"></i>
+            </div>
+            <div class="space-y-1">
+              <h3 class="font-scoreboard text-2xl font-extrabold uppercase tracking-wide text-pavilion-900">
+                No Room Joined
+              </h3>
+              <p class="text-sm text-slate-500 font-medium max-w-md mx-auto">
+                Join an existing room code to sync with friends, or start a brand-new tournament right away.
+              </p>
+            </div>
+            <div class="flex flex-wrap items-center justify-center gap-2.5 pt-1">
+              <button
+                type="button"
+                onclick="openSyncModal()"
+                class="inline-flex items-center justify-center gap-2 px-5 py-3 rounded-xl bg-pavilion-800 hover:bg-pavilion-900 text-white text-sm font-extrabold shadow-sm transition active:scale-95"
+              >
+                <i class="fa-solid fa-right-to-bracket text-brass-400"></i>
+                Join Room
+              </button>
+              <button
+                type="button"
+                onclick="goToSetup()"
+                class="inline-flex items-center justify-center gap-2 px-5 py-3 rounded-xl bg-chalk-100 hover:bg-chalk-200 text-slate-800 border border-chalk-200 text-sm font-extrabold transition active:scale-95"
+              >
+                <i class="fa-solid fa-plus text-pavilion-700"></i>
+                New Tournament
+              </button>
+            </div>
+            ${recentHtml}
+          </div>
+        `;
+        return;
+      }
+
+      if (syncStatus === 'connecting' && appStore.tournaments.length === 0) {
+        grid.innerHTML = `
+          <div class="md:col-span-2 rounded-2xl bg-white/95 backdrop-blur-sm border border-chalk-200 p-10 text-center shadow-md space-y-3">
+            <div class="w-12 h-12 mx-auto rounded-2xl bg-pavilion-50 border border-pavilion-600/20 flex items-center justify-center text-pavilion-800 text-lg">
+              <i class="fa-solid fa-spinner fa-spin"></i>
+            </div>
+            <p class="text-sm font-bold text-slate-600">Loading tournaments from Room ${escapeHtml(activeRoomCode)}...</p>
+          </div>
+        `;
+        return;
+      }
+
+      if (appStore.tournaments.length === 0) {
+        grid.innerHTML = `
+          <div class="md:col-span-2 rounded-2xl bg-white/95 backdrop-blur-sm border border-chalk-200 p-10 sm:p-12 text-center shadow-md space-y-4">
+            <div class="w-14 h-14 mx-auto rounded-2xl bg-pavilion-50 border border-pavilion-600/20 text-pavilion-800 flex items-center justify-center text-2xl">
+              <i class="fa-solid fa-trophy text-brass-500"></i>
+            </div>
+            <div class="space-y-1">
+              <h3 class="font-scoreboard text-2xl font-extrabold uppercase tracking-wide text-pavilion-900">
+                No Tournaments Yet
+              </h3>
+              <p class="text-sm text-slate-500 font-medium">
+                Room <span class="font-extrabold text-pavilion-800">${escapeHtml(activeRoomCode)}</span> is empty. Start a fresh RC24 league with your friends.
+              </p>
+            </div>
+            <div class="pt-2">
+              <button
+                type="button"
+                onclick="goToSetup()"
+                class="inline-flex items-center justify-center gap-2 px-6 py-3 rounded-xl bg-pavilion-800 hover:bg-pavilion-900 text-white text-sm font-extrabold shadow-sm transition active:scale-95"
+              >
+                <i class="fa-solid fa-plus text-brass-400"></i>
+                Create New Tournament
+              </button>
+            </div>
+          </div>
+        `;
+        return;
+      }
+
+      grid.innerHTML = appStore.tournaments.map(t => {
+        const prog = getTournamentProgress(t);
+        const pct = prog.total > 0 ? Math.round((prog.done / prog.total) * 100) : 0;
+        const finalMatch = getFinalMatch(t);
+        const champ = finalMatch && finalMatch.completed && finalMatch.winnerId
+          ? t.players.find(p => p.id === finalMatch.winnerId)
+          : null;
+        const hasPin = Boolean(String(t.hostPin || '').trim());
+        const locked = isTournamentLocked(t);
+
+        return `
+          <article class="rounded-2xl bg-white/95 backdrop-blur-sm border border-chalk-200 p-5 shadow-md hover:border-pavilion-600/40 hover:shadow-lg transition flex flex-col justify-between gap-4">
+            <div class="space-y-3">
+              <div class="flex items-start justify-between gap-3">
+                <div class="min-w-0">
+                  <div class="flex flex-wrap items-center gap-1.5">
+                    <span class="px-2 py-0.5 rounded-full text-[10px] font-extrabold uppercase tracking-wider ${
+                      prog.isComplete
+                        ? 'bg-brass-100 text-brass-700 border border-brass-400/50'
+                        : 'bg-pavilion-100 text-pavilion-800 border border-pavilion-600/20'
+                    }">
+                      ${prog.isComplete ? 'Completed' : 'In Progress'}
+                    </span>
+                    <span class="text-[11px] font-bold text-slate-400">${escapeHtml(knockoutFormatLabel(t.knockoutFormat))}</span>
+                    ${isDoubleRoundRobin(t) ? '<span class="px-1.5 py-0.5 rounded bg-chalk-100 text-slate-600 text-[9px] font-extrabold uppercase">2&times; RR</span>' : ''}
+                    ${hasPin ? `<span class="inline-flex items-center gap-1 px-1.5 py-0.5 rounded ${locked ? 'bg-brass-50 text-brass-700 border border-brass-400/40' : 'bg-emerald-50 text-emerald-700 border border-emerald-400/40'} text-[9px] font-extrabold uppercase"><i class="fa-solid ${locked ? 'fa-lock' : 'fa-lock-open'} text-[8px]"></i>${locked ? 'View Only' : 'Host'}</span>` : ''}
+                  </div>
+                  <h3 class="font-scoreboard text-2xl font-extrabold uppercase tracking-wide text-pavilion-900 mt-1.5 truncate">
+                    ${escapeHtml(t.name)}
+                  </h3>
+                </div>
+                <div class="w-10 h-10 rounded-xl ${prog.isComplete ? 'bg-brass-50 text-brass-600 border-brass-400/40' : 'bg-pavilion-50 text-pavilion-800 border-pavilion-600/20'} border flex items-center justify-center shrink-0">
+                  ${prog.isComplete ? '<i class="fa-solid fa-crown"></i>' : CRICKET_BALL_SVG}
+                </div>
+              </div>
+
+              <div class="flex flex-wrap items-center gap-3 text-xs font-semibold text-slate-600">
+                <span class="inline-flex items-center gap-1.5">
+                  <i class="fa-solid fa-users text-pavilion-700 text-[11px]"></i> ${t.players.length} Players
+                </span>
+                <span class="inline-flex items-center gap-1.5">
+                  <i class="fa-regular fa-clock text-leather-600 text-[11px]"></i> ${t.overs} Overs
+                </span>
+              </div>
+
+              ${champ ? `
+                <div class="px-3 py-2 rounded-xl bg-brass-50 border border-brass-400/40 flex items-center gap-2 text-xs">
+                  <i class="fa-solid fa-trophy text-brass-500 shrink-0"></i>
+                  <span class="text-slate-600 font-semibold">Champion:</span>
+                  <span class="font-extrabold text-slate-900 truncate">${escapeHtml(champ.team ? `${champ.name} (${champ.team})` : champ.name)}</span>
+                </div>
+              ` : `
+                <div class="space-y-1.5">
+                  <div class="flex items-center justify-between text-[11px] font-bold">
+                    <span class="text-slate-500">${isDirectKnockoutTournament(t) ? 'Knockout Progress' : 'League Progress'}</span>
+                    <span class="text-pavilion-800">${prog.done} / ${prog.total} (${pct}%)</span>
+                  </div>
+                  <div class="h-2 rounded-full bg-chalk-100 overflow-hidden">
+                    <div class="h-full rounded-full bg-gradient-to-r from-pavilion-700 to-emerald-500 transition-all duration-300" style="width: ${pct}%"></div>
+                  </div>
+                </div>
+              `}
+            </div>
+
+            <div class="pt-3 border-t border-chalk-100 flex items-center justify-between gap-2">
+              <div class="flex items-center gap-1.5 shrink-0">
+                <button
+                  type="button"
+                  onclick="openEditTournamentModal('${escapeHtml(t.id)}')"
+                  class="w-9 h-9 rounded-xl bg-chalk-50 hover:bg-pavilion-50 border border-chalk-200 hover:border-pavilion-600/30 text-slate-500 hover:text-pavilion-800 flex items-center justify-center transition"
+                  title="Edit tournament details"
+                >
+                  <i class="fa-solid fa-pen-to-square text-xs"></i>
+                </button>
+                <button
+                  type="button"
+                  onclick="openDeleteModal('${escapeHtml(t.id)}')"
+                  class="w-9 h-9 rounded-xl bg-chalk-50 hover:bg-leather-50 border border-chalk-200 hover:border-leather-600/30 text-slate-400 hover:text-leather-600 flex items-center justify-center transition"
+                  title="Delete tournament"
+                >
+                  <i class="fa-solid fa-trash-can text-xs"></i>
+                </button>
+              </div>
+              <button
+                type="button"
+                onclick="openTournament('${escapeHtml(t.id)}')"
+                class="flex-1 py-2.5 px-4 rounded-xl bg-pavilion-800 hover:bg-pavilion-900 text-white text-xs font-extrabold transition flex items-center justify-center gap-1.5 active:scale-95"
+              >
+                <span>${prog.isComplete ? 'View Results' : 'Open Tournament'}</span>
+                <i class="fa-solid fa-arrow-right text-[11px]"></i>
+              </button>
+            </div>
+          </article>
+        `;
+      }).join('');
+    }
+
+    // ==================== DELETE & EDIT TOURNAMENT MODALS ====================
+    function openDeleteModal(id) {
+      const target = appStore.tournaments.find(t => t.id === id);
+      if (!target) return;
+      requireHostAccess(target, () => {
+        pendingDeleteId = id;
+        const nameEl = document.getElementById('delete-modal-name');
+        if (nameEl) nameEl.textContent = target.name;
+        const modal = document.getElementById('delete-modal');
+        if (modal) {
+          modal.classList.remove('hidden');
+          modal.classList.add('flex');
+        }
+      });
+    }
+
+    function closeDeleteModal() {
+      pendingDeleteId = null;
+      const modal = document.getElementById('delete-modal');
+      if (modal) {
+        modal.classList.add('hidden');
+        modal.classList.remove('flex');
+      }
+    }
+
+    function confirmDeleteTournament() {
+      if (!pendingDeleteId) return;
+      const target = appStore.tournaments.find(t => t.id === pendingDeleteId);
+      const deletedId = pendingDeleteId;
+      const deletedName = target ? target.name : 'Tournament';
+
+      appStore.tournaments = appStore.tournaments.filter(t => t.id !== deletedId);
+      if (appStore.activeTournamentId === deletedId) {
+        appStore.activeTournamentId = appStore.tournaments[0]?.id || null;
+        state = appStore.tournaments.find(t => t.id === appStore.activeTournamentId) || null;
+      }
+      if (appStore.tournaments.length === 0) {
+        appStore.currentView = 'hub';
+      }
+
+      deleteTournamentFromCloud(deletedId);
+      closeDeleteModal();
+      renderApp();
+      showToast(`Deleted "${deletedName}".`, 'info');
+    }
+
+    function openEditTournamentModal(id) {
+      const target = appStore.tournaments.find(t => t.id === id) || (state && state.id === id ? state : null);
+      if (!target || isDemoMode) return;
+
+      requireHostAccess(target, () => {
+        document.getElementById('edit-t-id').value = target.id;
+        document.getElementById('edit-t-name').value = target.name;
+
+        const playersWrap = document.getElementById('edit-t-players-list');
+        if (playersWrap) {
+          playersWrap.innerHTML = target.players.map((p, idx) => `
+            <div class="flex items-center gap-2" data-edit-player-row="${escapeHtml(p.id)}">
+              <span class="w-6 h-6 rounded-md bg-pavilion-100 text-pavilion-800 text-[11px] font-extrabold flex items-center justify-center shrink-0">${idx + 1}</span>
+              <input
+                type="text"
+                data-edit-player-name
+                value="${escapeHtml(p.name)}"
+                placeholder="Player name"
+                class="flex-1 min-w-0 px-3 py-2 rounded-lg bg-chalk-50 border border-chalk-200 text-slate-900 text-xs font-bold focus:outline-none focus:bg-white focus:border-pavilion-700"
+              />
+              <input
+                type="text"
+                maxlength="6"
+                data-edit-player-team
+                value="${escapeHtml(p.team || '')}"
+                placeholder="TAG"
+                class="w-20 px-2.5 py-2 rounded-lg bg-chalk-50 border border-chalk-200 text-slate-900 uppercase placeholder:normal-case text-xs font-extrabold focus:outline-none focus:bg-white focus:border-pavilion-700"
+              />
+            </div>
+          `).join('');
+        }
+
+        const hasPin = Boolean(String(target.hostPin || '').trim());
+        const pinInput = document.getElementById('edit-t-pin');
+        const pinBadge = document.getElementById('edit-t-pin-badge');
+        const removeWrap = document.getElementById('edit-t-remove-pin-wrap');
+        const removeCheck = document.getElementById('edit-t-remove-pin');
+        const errEl = document.getElementById('edit-t-error');
+
+        if (pinInput) {
+          pinInput.value = '';
+          pinInput.type = 'password';
+          pinInput.placeholder = hasPin ? 'Enter new PIN to change (4–8 chars)' : 'Add optional Host PIN (4–8 chars)';
+        }
+        if (pinBadge) {
+          pinBadge.textContent = hasPin ? 'Enabled' : 'Off';
+          pinBadge.className = hasPin
+            ? 'px-2 py-0.5 rounded-full text-[10px] font-extrabold bg-emerald-100 text-emerald-800'
+            : 'px-2 py-0.5 rounded-full text-[10px] font-extrabold bg-chalk-100 text-slate-500';
+        }
+        if (removeWrap) removeWrap.classList.toggle('hidden', !hasPin);
+        if (removeCheck) removeCheck.checked = false;
+        if (errEl) errEl.classList.add('hidden');
+
+        const modal = document.getElementById('edit-tournament-modal');
+        if (modal) {
+          modal.classList.remove('hidden');
+          modal.classList.add('flex');
+        }
+      });
+    }
+
+    function closeEditTournamentModal() {
+      const modal = document.getElementById('edit-tournament-modal');
+      if (modal) {
+        modal.classList.add('hidden');
+        modal.classList.remove('flex');
+      }
+    }
+
+    function saveEditedTournament(event) {
+      event.preventDefault();
+      const id = document.getElementById('edit-t-id')?.value;
+      const errEl = document.getElementById('edit-t-error');
+      const target = appStore.tournaments.find(t => t.id === id);
+      if (!target) return;
+
+      const fail = msg => {
+        if (errEl) {
+          errEl.textContent = msg;
+          errEl.classList.remove('hidden');
+        }
+      };
+
+      const newName = stripHashNumbers(document.getElementById('edit-t-name')?.value || '').trim();
+      if (!newName) return fail('Tournament name cannot be empty.');
+
+      const rows = Array.from(document.querySelectorAll('[data-edit-player-row]'));
+      const updatedPlayers = [];
+      const seenNames = new Set();
+
+      for (const row of rows) {
+        const pid = row.getAttribute('data-edit-player-row');
+        const nameVal = row.querySelector('[data-edit-player-name]')?.value?.trim() || '';
+        const teamVal = (row.querySelector('[data-edit-player-team]')?.value || '').trim().toUpperCase().slice(0, 6);
+        if (!nameVal) return fail('Every player must have a name.');
+        const lower = nameVal.toLowerCase();
+        if (seenNames.has(lower)) return fail(`Duplicate player name: "${nameVal}".`);
+        seenNames.add(lower);
+        updatedPlayers.push({ id: pid, name: nameVal, team: teamVal });
+      }
+
+      const removePin = Boolean(document.getElementById('edit-t-remove-pin')?.checked);
+      const newPin = document.getElementById('edit-t-pin')?.value?.trim() || '';
+
+      if (!removePin && newPin && (newPin.length < 4 || newPin.length > 8)) {
+        return fail('Host PIN must be between 4 and 8 characters.');
+      }
+
+      target.name = newName;
+      target.players = updatedPlayers;
+
+      if (removePin) {
+        target.hostPin = '';
+        unlockedTournamentIds.delete(target.id);
+        saveUnlockedTournaments();
+      } else if (newPin) {
+        target.hostPin = newPin;
+        unlockedTournamentIds.add(target.id);
+        saveUnlockedTournaments();
+      }
+
+      if (state && state.id === target.id) {
+        state = target;
+      }
+
+      syncTournamentToCloud(target);
+      closeEditTournamentModal();
+      renderApp();
+      showToast('Tournament details updated!');
+    }
+
+    // ==================== SETUP CONTROLS ====================
+    function selectSetupOvers(overs) {
+      setupOvers = overs === 2 ? 2 : 5;
+      [2, 5].forEach(val => {
+        const btn = document.getElementById(`overs-btn-${val}`);
+        if (!btn) return;
+        btn.className = val === setupOvers
+          ? 'py-2.5 px-4 rounded-lg text-sm font-extrabold transition flex items-center justify-center gap-2 bg-pavilion-800 text-white shadow-sm'
+          : 'py-2.5 px-4 rounded-lg text-sm font-bold transition flex items-center justify-center gap-2 text-slate-600 hover:bg-white/70';
+      });
+    }
+
+    function selectSetupLeagueFormat(format) {
+      setupLeagueFormat = format === 'double' ? 'double' : 'single';
+      ['single', 'double'].forEach(key => {
+        const btn = document.getElementById(`league-btn-${key}`);
+        if (!btn) return;
+        btn.className = key === setupLeagueFormat
+          ? 'py-2.5 px-3 rounded-lg text-xs sm:text-sm font-extrabold transition flex items-center justify-center gap-1.5 bg-pavilion-800 text-white shadow-sm'
+          : 'py-2.5 px-3 rounded-lg text-xs sm:text-sm font-bold transition flex items-center justify-center gap-1.5 text-slate-600 hover:bg-white/70';
+      });
+    }
+
+    function toggleKoInfo(event, key) {
+      if (event) event.stopPropagation();
+      const btn = event && event.currentTarget ? event.currentTarget : null;
+      const popover = document.getElementById('ko-info-popover');
+      if (!popover || !btn) return;
+
+      if (!popover.classList.contains('hidden') && activeKoInfoBtn === btn) {
+        closeKoInfoPopover();
+        return;
+      }
+
+      const info = KO_FORMAT_INFO[key];
+      if (!info) return;
+
+      if (activeKoInfoBtn) activeKoInfoBtn.setAttribute('aria-expanded', 'false');
+      activeKoInfoBtn = btn;
+      btn.setAttribute('aria-expanded', 'true');
+
+      const titleEl = document.getElementById('ko-info-title');
+      const descEl = document.getElementById('ko-info-desc');
+      if (titleEl) titleEl.textContent = info.title;
+      if (descEl) descEl.textContent = info.desc;
+
+      popover.classList.remove('hidden');
+      positionKoInfoPopover(btn);
+    }
+
+    function positionKoInfoPopover(btn) {
+      const popover = document.getElementById('ko-info-popover');
+      if (!popover || !btn) return;
+      const rect = btn.getBoundingClientRect();
+      const popW = popover.offsetWidth || 256;
+      const popH = popover.offsetHeight || 110;
+      const margin = 12;
+
+      let left = rect.left + rect.width / 2 - popW / 2;
+      left = Math.max(margin, Math.min(left, window.innerWidth - popW - margin));
+
+      let top = rect.top - popH - 10;
+      if (top < margin) top = rect.bottom + 10;
+      if (top + popH > window.innerHeight - margin) {
+        top = Math.max(margin, window.innerHeight - popH - margin);
+      }
+
+      popover.style.left = `${Math.round(left)}px`;
+      popover.style.top = `${Math.round(top)}px`;
+    }
+
+    function closeKoInfoPopover() {
+      const popover = document.getElementById('ko-info-popover');
+      if (popover) popover.classList.add('hidden');
+      if (activeKoInfoBtn) activeKoInfoBtn.setAttribute('aria-expanded', 'false');
+      activeKoInfoBtn = null;
+    }
+
+    function selectSetupKnockoutFormat(format) {
+      setupKnockoutFormat = format;
+      const leagueWrap = document.getElementById('setup-league-format-wrap');
+      if (leagueWrap) leagueWrap.classList.toggle('hidden', format === 'direct');
+
+      ['semis', 'ipl', 'top2', 'direct'].forEach(key => {
+        const card = document.getElementById(`ko-card-${key}`);
+        if (!card) return;
+        const active = key === format;
+        const iconEl = card.querySelector('[data-ko-icon]');
+        const checkEl = card.querySelector('[data-ko-check]');
+        const infoBtn = card.querySelector('[data-ko-info]');
+
+        if (active) {
+          card.className = 'w-full rounded-xl border-2 border-pavilion-700 bg-pavilion-50 text-pavilion-900 shadow-sm transition flex items-center justify-between gap-2 p-3.5 cursor-pointer active:scale-[0.99]';
+          if (iconEl) iconEl.className = 'w-8 h-8 rounded-lg bg-pavilion-800 text-white flex items-center justify-center shrink-0 text-xs transition';
+          if (checkEl) checkEl.className = 'fa-solid fa-circle-check text-pavilion-700 text-base shrink-0 transition';
+          if (infoBtn) infoBtn.className = 'w-7 h-7 rounded-full flex items-center justify-center text-xs transition bg-pavilion-100 hover:bg-pavilion-200/80 text-pavilion-800 focus:outline-none focus:ring-2 focus:ring-pavilion-700/30';
+        } else {
+          card.className = 'w-full rounded-xl border-2 border-chalk-200 hover:border-slate-300 bg-chalk-50/70 hover:bg-white text-slate-800 transition flex items-center justify-between gap-2 p-3.5 cursor-pointer active:scale-[0.99]';
+          if (iconEl) iconEl.className = 'w-8 h-8 rounded-lg bg-white border border-chalk-200 text-slate-500 flex items-center justify-center shrink-0 text-xs transition';
+          if (checkEl) checkEl.className = 'fa-regular fa-circle text-slate-300 text-base shrink-0 transition';
+          if (infoBtn) infoBtn.className = 'w-7 h-7 rounded-full flex items-center justify-center text-xs transition bg-white hover:bg-chalk-100 text-slate-400 hover:text-pavilion-800 border border-chalk-200 focus:outline-none focus:ring-2 focus:ring-pavilion-700/30';
+        }
+      });
+      renderSetupPlayers();
+    }
+
+    function handleAddPlayer(event) {
+      event.preventDefault();
+      const nameInput = document.getElementById('player-name-input');
+      const teamInput = document.getElementById('player-team-input');
+      const errEl = document.getElementById('setup-error');
+      if (!nameInput || !teamInput) return;
+
+      const name = nameInput.value.trim();
+      const team = teamInput.value.trim().toUpperCase().slice(0, 6);
+
+      if (!name) {
+        if (errEl) {
+          errEl.textContent = 'Please enter a player name.';
+          errEl.classList.remove('hidden');
+        }
+        return;
+      }
+      if (setupPlayers.length >= 10) {
+        if (errEl) {
+          errEl.textContent = 'Maximum 10 players allowed per tournament.';
+          errEl.classList.remove('hidden');
+        }
+        return;
+      }
+      if (setupPlayers.some(p => p.name.toLowerCase() === name.toLowerCase())) {
+        if (errEl) {
+          errEl.textContent = `"${name}" is already in the squad.`;
+          errEl.classList.remove('hidden');
+        }
+        return;
+      }
+
+      if (errEl) errEl.classList.add('hidden');
+      setupPlayers.push({ id: generateId('p'), name, team });
+      nameInput.value = '';
+      teamInput.value = '';
+      nameInput.focus();
+      renderSetupPlayers();
+    }
+
+    function removeSetupPlayer(id) {
+      setupPlayers = setupPlayers.filter(p => p.id !== id);
+      renderSetupPlayers();
+    }
+
+    function shuffleSetupPlayers() {
+      if (setupPlayers.length < 2) return;
+      for (let i = setupPlayers.length - 1; i > 0; i--) {
+        const j = Math.floor(Math.random() * (i + 1));
+        [setupPlayers[i], setupPlayers[j]] = [setupPlayers[j], setupPlayers[i]];
+      }
+      renderSetupPlayers();
+      showToast('Shuffled squad order!', 'info');
+    }
+
+    function renderSetupPlayers() {
+      const list = document.getElementById('setup-players-list');
+      const badge = document.getElementById('player-count-badge');
+      const shuffleBtn = document.getElementById('setup-shuffle-btn');
+      const minPlayers = getMinPlayersForFormat(setupKnockoutFormat);
+
+      if (badge) badge.textContent = `${setupPlayers.length} ${setupPlayers.length === 1 ? 'Player' : 'Players'}`;
+      if (shuffleBtn) shuffleBtn.classList.toggle('hidden', setupPlayers.length < 2);
+      if (!list) return;
+
+      if (setupPlayers.length === 0) {
+        list.innerHTML = `
+          <div class="rounded-xl border border-dashed border-chalk-200 bg-chalk-50/70 px-4 py-6 text-center">
+            <p class="text-xs font-semibold text-slate-500">Add at least ${minPlayers} players for ${escapeHtml(knockoutFormatLabel(setupKnockoutFormat))} (up to 10).</p>
+          </div>
+        `;
+        return;
+      }
+
+      list.innerHTML = setupPlayers.map((p, idx) => `
+        <div class="flex items-center justify-between gap-3 px-3.5 py-2.5 rounded-xl bg-chalk-50 border border-chalk-200">
+          <div class="flex items-center gap-3 min-w-0">
+            <span class="w-7 h-7 rounded-lg bg-pavilion-800 text-white text-xs font-extrabold flex items-center justify-center shrink-0">
+              ${idx + 1}
+            </span>
+            <div class="min-w-0 flex items-center gap-2">
+              <span class="text-sm font-bold text-slate-900 truncate">${escapeHtml(p.name)}</span>
+              ${p.team ? `<span class="px-2 py-0.5 rounded-md bg-white border border-chalk-200 text-pavilion-800 text-[10px] font-extrabold uppercase shrink-0">${escapeHtml(p.team)}</span>` : ''}
+            </div>
+          </div>
+          <button
+            type="button"
+            onclick="removeSetupPlayer('${escapeHtml(p.id)}')"
+            class="w-8 h-8 rounded-lg hover:bg-leather-50 text-slate-400 hover:text-leather-600 flex items-center justify-center transition shrink-0"
+            title="Remove player"
+          >
+            <i class="fa-solid fa-xmark"></i>
+          </button>
+        </div>
+      `).join('');
+    }
+
     // ==================== FIXTURE & BRACKET BUILDERS ====================
     /**
      * Evaluates break uniformity for a single player's sorted match indices.
@@ -2331,10 +4170,9 @@
         }
         if (!s1 || !s2) return;
 
-        s1.played++;
-        s2.played++;
-
         if (m.noResult) {
+          s1.played++;
+          s2.played++;
           s1.nr++;
           s2.nr++;
           s1.pts += 1;
@@ -2343,6 +4181,11 @@
           s2.form.push('NR');
           return;
         }
+
+        if (!m.t1 || !m.t2) return;
+
+        s1.played++;
+        s2.played++;
 
         // Standard IPL/ICC NRR rule: 10 wickets counts full quota overs
         const b1 = Number(m.t1.wickets) >= 10 ? maxBalls : m.t1.balls;
@@ -3888,7 +5731,6 @@
       const { standings } = isDirect ? { standings: [] } : calculateStandings(state);
       const sRow = standings.find(x => x.id === playerId) || null;
 
-      // Aggregate full tournament history (league + knockouts)
       const allPlayerMatches = [...state.leagueMatches, ...state.knockoutMatches]
         .filter(m => m.completed && !m.isBye && (m.t1Id === playerId || m.t2Id === playerId));
 
@@ -4415,7 +6257,6 @@
     }
 
     function drawBroadcastShell(ctx, W, H, subtitleText) {
-      // Deep pavilion gradient backdrop
       const bg = ctx.createLinearGradient(0, 0, W, H);
       bg.addColorStop(0, '#07241a');
       bg.addColorStop(0.5, '#0c3526');
@@ -4528,12 +6369,10 @@
       const sub = `${qualCount === 2 ? 'TOP 2 QUALIFY FOR FINAL' : `TOP 4 QUALIFY FOR ${knockoutFormatLabel(state.knockoutFormat).toUpperCase()}`}${isDoubleRoundRobin(state) ? ' • DOUBLE ROUND-ROBIN' : ''}`;
       drawBroadcastShell(ctx, W, H, sub);
 
-      // Card container
       drawRoundRect(ctx, 44, tableTop, 992, tableH, 20);
       ctx.fillStyle = '#ffffff';
       ctx.fill();
 
-      // Table Header
       ctx.save();
       drawRoundRect(ctx, 44, tableTop, 992, 52, 20);
       ctx.clip();
@@ -4543,7 +6382,6 @@
       ctx.fillStyle = '#eef2eb';
       ctx.fillRect(44, tableTop + 32, 992, 20);
 
-      // Explicit non-overlapping column X coordinates
       ctx.font = '800 14px Inter, system-ui, sans-serif';
       ctx.fillStyle = '#64748b';
       ctx.textAlign = 'center';
@@ -4563,7 +6401,6 @@
       ctx.textAlign = 'center';
       ctx.fillText('FORM', 920, tableTop + 32);
 
-      // Rows
       standings.forEach((s, idx) => {
         const y = tableTop + 52 + idx * rowH;
         const inZone = idx < qualCount;
@@ -4583,13 +6420,11 @@
           ctx.fillRect(44, y, 992, 1);
         }
 
-        // POS
         ctx.textAlign = 'center';
         ctx.font = '800 28px "Barlow Condensed", Inter, system-ui, sans-serif';
         ctx.fillStyle = inZone ? '#134a35' : '#94a3b8';
         ctx.fillText(String(idx + 1), 80, y + 40);
 
-        // PLAYER / TEAM + Q/E badge
         ctx.textAlign = 'left';
         ctx.font = '700 20px Inter, system-ui, sans-serif';
         ctx.fillStyle = '#0f172a';
@@ -4610,7 +6445,6 @@
           ctx.fillText(s.qualStatus, qx + 13, y + 36);
         }
 
-        // M / W / L / T/NR / PTS
         ctx.textAlign = 'center';
         ctx.font = '700 19px Inter, system-ui, sans-serif';
         ctx.fillStyle = '#334155';
@@ -4626,13 +6460,11 @@
         ctx.fillStyle = '#0c3526';
         ctx.fillText(String(s.pts), 668, y + 41);
 
-        // NRR (Right-aligned to x=804, generous gap before FORM starting at x=838)
         ctx.textAlign = 'right';
         ctx.font = '800 18px ui-monospace, SFMono-Regular, monospace';
         ctx.fillStyle = s.nrr > 0.0005 ? '#15803d' : (s.nrr < -0.0005 ? '#dc2626' : '#64748b');
         ctx.fillText(formatNRR(s.nrr), 804, y + 38);
 
-        // FORM (5 badges max: 28px wide + 6px gap = 164px, x=838..1002)
         if (s.form.length === 0) {
           ctx.textAlign = 'center';
           ctx.font = '700 18px Inter, system-ui, sans-serif';
@@ -4654,7 +6486,6 @@
         }
       });
 
-      // Legend below table
       ctx.textAlign = 'left';
       ctx.font = '600 15px Inter, system-ui, sans-serif';
       ctx.fillStyle = '#d1fae5';
@@ -4692,7 +6523,6 @@
           ctx.stroke();
         }
 
-        // Auto-sized Innings Badge ("1ST INNINGS" / "2ND INNINGS" — NO "Chasing")
         ctx.font = '800 13px Inter, system-ui, sans-serif';
         const bw = ctx.measureText(badgeText).width + 24;
         drawRoundRect(ctx, 74, y + 22, bw, 28, 14);
@@ -4710,13 +6540,11 @@
           ctx.fillText('WINNER', 74 + bw + 53, y + 41);
         }
 
-        // Team Name & Tag
         ctx.textAlign = 'left';
         ctx.font = '800 38px "Barlow Condensed", Inter, system-ui, sans-serif';
         ctx.fillStyle = '#0f172a';
         ctx.fillText(fitCanvasText(ctx, formatPlayerShort(player).toUpperCase(), 590), 74, y + 102);
 
-        // Score & Overs
         ctx.textAlign = 'right';
         if (m.noResult || !inn) {
           ctx.font = '800 44px "Barlow Condensed", Inter, system-ui, sans-serif';
@@ -4735,7 +6563,6 @@
       drawInningsPanel(182, '1ST INNINGS', '#134a35', p1, firstInn, m.winnerId === firstId && !m.noResult);
       drawInningsPanel(334, '2ND INNINGS', '#991b1b', p2, secondInn, m.winnerId === secondId && !m.noResult);
 
-      // Result Strip
       drawRoundRect(ctx, 44, 492, 992, 68, 16);
       ctx.fillStyle = '#fbbf24';
       ctx.fill();
@@ -4784,7 +6611,6 @@
           ctx.stroke();
         }
 
-        // Card header
         ctx.textAlign = 'left';
         ctx.font = '800 22px "Barlow Condensed", Inter, system-ui, sans-serif';
         ctx.fillStyle = isFinal ? '#92400e' : '#0c3526';
